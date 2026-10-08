@@ -81,7 +81,7 @@ function AuthArea() {
 
 export function Header() {
   const pathname = usePathname();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
 
   const navItems = isAuthenticated
     ? [
@@ -89,6 +89,7 @@ export function Header() {
         { href: '/watchlist', label: 'Watchlist' },
         { href: '/recommendations', label: 'For You' },
         { href: '/friends', label: 'Friends' },
+        ...(user?.role === 'ADMIN' ? [{ href: '/admin', label: 'Admin' }] : []),
       ]
     : baseNavItems;
 

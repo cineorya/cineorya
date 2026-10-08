@@ -33,6 +33,16 @@ import {
 import { FeedItem } from '@/types/feed';
 import { PaginatedRecommendations } from '@/types/recommendations';
 import { PaginatedNotifications } from '@/types/notifications';
+import {
+  AdminReview,
+  AdminStats,
+  AdminTitle,
+  AdminUserDetail,
+  AdminUserSummary,
+  PaginatedAdmin,
+  UpdateTitleInput,
+} from '@/types/admin';
+import { Role } from '@/types/auth';
 import { getAccessToken, setAccessToken } from './auth';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
@@ -380,4 +390,52 @@ export const api = {
 
   deleteNotification: (id: string) =>
     authRequest<void>(`/notifications/${id}`, { method: 'DELETE' }),
+
+  // Admin (require the current user to be ADMIN — enforced by the backend
+  // regardless of what the frontend shows)
+  getAdminStats: () => authRequest<AdminStats>('/admin/stats'),
+
+  getAdminUsers: (params: { page?: number; query?: string; role?: Role } = {}) =>
+    authRequest<PaginatedAdmin<AdminUserSummary>>(
+      `/admin/users${buildQuery(params)}`,
+    ),
+
+  getAdminUserDetail: (id: string) =>
+    authRequest<AdminUserDetail>(`/admin/users/${id}`),
+
+  updateAdminUserRole: (id: string, role: Role) =>
+    authRequest<AdminUserSummary>(`/admin/users/${id}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
+
+  deleteAdminUser: (id: string) =>
+    authRequest<void>(`/admin/users/${id}`, { method: 'DELETE' }),
+
+  getAdminReviews: (params: { page?: number; query?: string } = {}) =>
+    authRequest<PaginatedAdmin<AdminReview>>(
+      `/admin/reviews${buildQuery(params)}`,
+    ),
+
+  deleteAdminReview: (ratingId: string) =>
+    authRequest<void>(`/admin/reviews/${ratingId}`, { method: 'DELETE' }),
+
+  getAdminTitles: (
+    params: { page?: number; query?: string; mediaType?: 'MOVIE' | 'TV' } = {},
+  ) =>
+    authRequest<PaginatedAdmin<AdminTitle>>(
+      `/admin/titles${buildQuery(params)}`,
+    ),
+
+  importAdminTitle: (tmdbId: number, mediaType: 'MOVIE' | 'TV') =>
+    authRequest<AdminTitle>('/admin/titles/import', {
+      method: 'POST',
+      body: JSON.stringify({ tmdbId, mediaType }),
+    }),
+
+  updateAdminTitle: (id: string, input: UpdateTitleInput) =>
+    authRequest<AdminTitle>(`/admin/titles/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
 };
