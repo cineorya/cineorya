@@ -5,7 +5,9 @@ import {
 } from '@nestjs/common';
 import { ActivityType, MediaType, Movie, Prisma } from '@prisma/client';
 import { ActivityService } from '../activity/activity.service';
+import { FriendsService } from '../friends/friends.service';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateRatingDto } from './dto/update-rating.dto';
 import { UpsertRatingDto } from './dto/upsert-rating.dto';
@@ -21,6 +23,8 @@ export class RatingsService {
     private readonly prisma: PrismaService,
     private readonly movieCatalog: MovieCatalogService,
     private readonly activity: ActivityService,
+    private readonly friends: FriendsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async upsertRating(
@@ -55,6 +59,10 @@ export class RatingsService {
       return this.toRatingResponse(updated, movie);
     }
 
+    // Read-only and friend lists rarely change mid-request, so this is
+    // fetched before the transaction rather than inside it.
+    const friendIds = await this.friends.getAcceptedFriendIds(userId);
+
     let rating;
     try {
       rating = await this.prisma.$transaction(async (tx) => {
@@ -68,6 +76,13 @@ export class RatingsService {
             type: ActivityType.RATED_TITLE,
             ratingValue: dto.overall,
           },
+          tx,
+        );
+        await this.notifications.notifyFriendsOfRating(
+          friendIds,
+          userId,
+          movie.id,
+          dto.overall,
           tx,
         );
         return created;

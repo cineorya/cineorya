@@ -5,6 +5,8 @@ import { ActivityType, MediaType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { ActivityService } from '../activity/activity.service';
+import { FriendsService } from '../friends/friends.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { UpsertRatingDto } from './dto/upsert-rating.dto';
 import { RatingsService } from './ratings.service';
 
@@ -54,6 +56,8 @@ describe('RatingsService', () => {
   };
   let movieCatalog: { findOrCreateMovie: jest.Mock; findMovie: jest.Mock };
   let activity: { record: jest.Mock };
+  let friends: { getAcceptedFriendIds: jest.Mock };
+  let notifications: { notifyFriendsOfRating: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
@@ -74,6 +78,8 @@ describe('RatingsService', () => {
     };
     movieCatalog = { findOrCreateMovie: jest.fn(), findMovie: jest.fn() };
     activity = { record: jest.fn() };
+    friends = { getAcceptedFriendIds: jest.fn().mockResolvedValue([]) };
+    notifications = { notifyFriendsOfRating: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -81,6 +87,8 @@ describe('RatingsService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: MovieCatalogService, useValue: movieCatalog },
         { provide: ActivityService, useValue: activity },
+        { provide: FriendsService, useValue: friends },
+        { provide: NotificationsService, useValue: notifications },
       ],
     }).compile();
 
@@ -143,7 +151,57 @@ describe('RatingsService', () => {
       );
     });
 
-    it('updates an existing rating instead of duplicating, and does not record a new activity', async () => {
+    it('notifies accepted friends of a new rating (FRIEND_RATED_TITLE)', async () => {
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
+      prisma.rating.findUnique.mockResolvedValue(null);
+      prisma.rating.create.mockResolvedValue(buildRating());
+      friends.getAcceptedFriendIds.mockResolvedValue(['friend-1', 'friend-2']);
+
+      await service.upsertRating('user-1', {
+        tmdbId: 157336,
+        mediaType: MediaType.MOVIE,
+        plot: 10,
+        acting: 9,
+        visuals: 10,
+        music: 10,
+        overall: 10,
+      });
+
+      expect(notifications.notifyFriendsOfRating).toHaveBeenCalledWith(
+        ['friend-1', 'friend-2'],
+        'user-1',
+        'movie-1',
+        10,
+        prisma,
+      );
+    });
+
+    it('does not notify anyone when the user has no accepted friends', async () => {
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
+      prisma.rating.findUnique.mockResolvedValue(null);
+      prisma.rating.create.mockResolvedValue(buildRating());
+      friends.getAcceptedFriendIds.mockResolvedValue([]);
+
+      await service.upsertRating('user-1', {
+        tmdbId: 157336,
+        mediaType: MediaType.MOVIE,
+        plot: 10,
+        acting: 9,
+        visuals: 10,
+        music: 10,
+        overall: 10,
+      });
+
+      expect(notifications.notifyFriendsOfRating).toHaveBeenCalledWith(
+        [],
+        'user-1',
+        'movie-1',
+        10,
+        prisma,
+      );
+    });
+
+    it('updates an existing rating instead of duplicating, and does not record a new activity or notification', async () => {
       movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
       prisma.rating.findUnique.mockResolvedValue(buildRating({ plot: 5 }));
       prisma.rating.update.mockResolvedValue(buildRating({ plot: 7 }));
@@ -163,6 +221,7 @@ describe('RatingsService', () => {
       );
       expect(prisma.rating.create).not.toHaveBeenCalled();
       expect(activity.record).not.toHaveBeenCalled();
+      expect(notifications.notifyFriendsOfRating).not.toHaveBeenCalled();
     });
 
     it('returns a normalized response without leaking internal fields', async () => {

@@ -112,7 +112,7 @@ export class FriendsService {
     }
   }
 
-  async acceptRequest(userId: string, friendshipId: string): Promise<void> {
+  async acceptRequest(userId: string, friendshipId: string): Promise<Friendship> {
     const friendship = await this.getOwnedFriendship(friendshipId, userId, {
       requireAddressee: true,
     });
@@ -120,7 +120,7 @@ export class FriendsService {
       throw new BadRequestException('This request is not pending');
     }
 
-    await this.prisma.friendship.update({
+    return this.prisma.friendship.update({
       where: { id: friendshipId },
       data: { status: FriendshipStatus.ACCEPTED },
     });

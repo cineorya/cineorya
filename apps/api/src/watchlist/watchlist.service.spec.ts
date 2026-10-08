@@ -9,6 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { TmdbService } from '../tmdb/tmdb.service';
 import { ActivityService } from '../activity/activity.service';
+import { FriendsService } from '../friends/friends.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { WatchlistService } from './watchlist.service';
 
 const buildMovie = (overrides: Partial<Record<string, unknown>> = {}) => ({
@@ -63,6 +65,8 @@ describe('WatchlistService', () => {
   let movieCatalog: { findOrCreateMovie: jest.Mock; findMovie: jest.Mock };
   let tmdb: { getTvSeasonDetails: jest.Mock };
   let activity: { record: jest.Mock };
+  let friends: { getAcceptedFriendIds: jest.Mock };
+  let notifications: { notifyFriendsOfWatched: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
@@ -81,6 +85,8 @@ describe('WatchlistService', () => {
     movieCatalog = { findOrCreateMovie: jest.fn(), findMovie: jest.fn() };
     tmdb = { getTvSeasonDetails: jest.fn() };
     activity = { record: jest.fn() };
+    friends = { getAcceptedFriendIds: jest.fn().mockResolvedValue([]) };
+    notifications = { notifyFriendsOfWatched: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -89,6 +95,8 @@ describe('WatchlistService', () => {
         { provide: MovieCatalogService, useValue: movieCatalog },
         { provide: TmdbService, useValue: tmdb },
         { provide: ActivityService, useValue: activity },
+        { provide: FriendsService, useValue: friends },
+        { provide: NotificationsService, useValue: notifications },
       ],
     }).compile();
 
@@ -163,6 +171,42 @@ describe('WatchlistService', () => {
       );
     });
 
+    it('notifies accepted friends when first created directly as WATCHED', async () => {
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
+      prisma.watchlistItem.findUnique.mockResolvedValue(null);
+      prisma.watchlistItem.create.mockResolvedValue(
+        buildItem({ status: WatchStatus.WATCHED }),
+      );
+      friends.getAcceptedFriendIds.mockResolvedValue(['friend-1']);
+
+      await service.upsertItem('user-1', {
+        tmdbId: 157336,
+        mediaType: MediaType.MOVIE,
+        status: WatchStatus.WATCHED,
+      });
+
+      expect(notifications.notifyFriendsOfWatched).toHaveBeenCalledWith(
+        ['friend-1'],
+        'user-1',
+        'movie-1',
+        prisma,
+      );
+    });
+
+    it('does not notify friends when created with a non-WATCHED status', async () => {
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
+      prisma.watchlistItem.findUnique.mockResolvedValue(null);
+      prisma.watchlistItem.create.mockResolvedValue(buildItem());
+
+      await service.upsertItem('user-1', {
+        tmdbId: 157336,
+        mediaType: MediaType.MOVIE,
+        status: WatchStatus.PLANNED,
+      });
+
+      expect(notifications.notifyFriendsOfWatched).not.toHaveBeenCalled();
+    });
+
     it('updates rather than duplicating when the item already exists, and records a new activity on status change', async () => {
       movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
       prisma.watchlistItem.findUnique.mockResolvedValue(
@@ -204,6 +248,25 @@ describe('WatchlistService', () => {
       });
 
       expect(activity.record).not.toHaveBeenCalled();
+      expect(notifications.notifyFriendsOfWatched).not.toHaveBeenCalled();
+    });
+
+    it('does not duplicate a WATCHED notification when saving WATCHED again', async () => {
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
+      prisma.watchlistItem.findUnique.mockResolvedValue(
+        buildItem({ status: WatchStatus.WATCHED }),
+      );
+      prisma.watchlistItem.update.mockResolvedValue(
+        buildItem({ status: WatchStatus.WATCHED }),
+      );
+
+      await service.upsertItem('user-1', {
+        tmdbId: 157336,
+        mediaType: MediaType.MOVIE,
+        status: WatchStatus.WATCHED,
+      });
+
+      expect(notifications.notifyFriendsOfWatched).not.toHaveBeenCalled();
     });
   });
 
@@ -401,6 +464,29 @@ describe('WatchlistService', () => {
       });
 
       expect(activity.record).not.toHaveBeenCalled();
+      expect(notifications.notifyFriendsOfWatched).not.toHaveBeenCalled();
+    });
+
+    it('notifies accepted friends when the status transitions to WATCHED', async () => {
+      prisma.watchlistItem.findUnique.mockResolvedValue({
+        ...buildItem({ status: WatchStatus.WATCHING }),
+        movie: buildMovie(),
+      });
+      prisma.watchlistItem.update.mockResolvedValue(
+        buildItem({ status: WatchStatus.WATCHED }),
+      );
+      friends.getAcceptedFriendIds.mockResolvedValue(['friend-1', 'friend-2']);
+
+      await service.updateItem('user-1', 'item-1', {
+        status: WatchStatus.WATCHED,
+      });
+
+      expect(notifications.notifyFriendsOfWatched).toHaveBeenCalledWith(
+        ['friend-1', 'friend-2'],
+        'user-1',
+        'movie-1',
+        prisma,
+      );
     });
 
     it('updates TV progress after validating against TMDB', async () => {

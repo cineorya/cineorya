@@ -40,6 +40,13 @@ enum ActivityType {
   FAVORITED_TITLE
 }
 
+enum NotificationType {
+  FRIEND_REQUEST
+  FRIEND_REQUEST_ACCEPTED
+  FRIEND_RATED_TITLE
+  FRIEND_WATCHED_TITLE
+}
+
 model User {
   id               String   @id @default(uuid())
   email            String   @unique
@@ -59,6 +66,12 @@ model User {
 
   sentFriendRequests     Friendship[] @relation("FriendshipRequester")
   receivedFriendRequests Friendship[] @relation("FriendshipAddressee")
+
+  // Notifications addressed to this user, and (separately) notifications
+  // where this user is the actor whose action triggered someone else's
+  // notification — two distinct relations on the same model.
+  notifications        Notification[] @relation("NotificationUser")
+  triggeredNotifications Notification[] @relation("NotificationActor")
 
   @@map("users")
 }
@@ -87,6 +100,7 @@ model Movie {
   watchlistItems WatchlistItem[]
   favoritedBy    FavoriteMovie[]
   activities     Activity[]
+  notifications  Notification[]
 
   @@unique([tmdbId, mediaType])
   @@map("movies")
@@ -179,4 +193,30 @@ model Activity {
 
   @@index([userId, createdAt])
   @@map("activities")
+}
+
+// A personal notification addressed to `user`. `actor` is nullable with
+// onDelete: SetNull (not Cascade) — deliberately, because a notification is
+// part of the RECIPIENT's history, not the actor's: if the actor's account
+// is later deleted, the recipient's notification should still exist (it
+// just loses the "who" and renders as a generic entry) rather than vanish
+// along with an unrelated user's account. `movie` is optional (not every
+// notification type is title-related, even though all current types are)
+// and cascades with the movie the same way Activity.movie already does.
+model Notification {
+  id          String           @id @default(uuid())
+  userId      String
+  actorId     String?
+  movieId     String?
+  type        NotificationType
+  ratingValue Int?
+  isRead      Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  user  User   @relation("NotificationUser", fields: [userId], references: [id], onDelete: Cascade)
+  actor User?  @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  movie Movie? @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
 }

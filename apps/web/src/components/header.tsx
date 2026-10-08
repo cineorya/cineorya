@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Film, LogOut, Search, User as UserIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth-context';
+import { NotificationBell } from '@/components/notifications/notification-bell';
 
 const baseNavItems = [
   { href: '/', label: 'Home' },
@@ -128,6 +129,7 @@ export function Header() {
           >
             <Search className="h-5 w-5" />
           </Link>
+          {isAuthenticated && <NotificationBell />}
           <AuthArea />
         </div>
       </div>

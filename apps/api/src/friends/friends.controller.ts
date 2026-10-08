@@ -14,6 +14,7 @@ import {
 import { Request } from 'express';
 import { AccessTokenPayload } from '../auth/types/jwt-payload.interface';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { NotificationsService } from '../notifications/notifications.service';
 import { SendFriendRequestDto } from './dto/send-friend-request.dto';
 import { FriendsService } from './friends.service';
 
@@ -24,14 +25,27 @@ interface AuthenticatedRequest extends Request {
 @UseGuards(JwtAuthGuard)
 @Controller()
 export class FriendsController {
-  constructor(private readonly friendsService: FriendsService) {}
+  constructor(
+    private readonly friendsService: FriendsService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   @Post('friends/requests')
-  sendRequest(
+  async sendRequest(
     @Req() req: AuthenticatedRequest,
     @Body() dto: SendFriendRequestDto,
   ) {
-    return this.friendsService.sendRequest(req.user.sub, dto.username);
+    const friendship = await this.friendsService.sendRequest(
+      req.user.sub,
+      dto.username,
+    );
+    // Only reached when a request actually (re)entered PENDING — the
+    // conflict cases (already pending/accepted) throw before this point.
+    await this.notifications.createFriendRequestNotification(
+      friendship.addresseeId,
+      req.user.sub,
+    );
+    return friendship;
   }
 
   @Get('friends/requests/incoming')
@@ -45,8 +59,13 @@ export class FriendsController {
   }
 
   @Patch('friends/requests/:id/accept')
-  accept(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    return this.friendsService.acceptRequest(req.user.sub, id);
+  async accept(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const friendship = await this.friendsService.acceptRequest(req.user.sub, id);
+    await this.notifications.createFriendRequestAcceptedNotification(
+      friendship.requesterId,
+      req.user.sub,
+    );
+    return friendship;
   }
 
   @Patch('friends/requests/:id/reject')

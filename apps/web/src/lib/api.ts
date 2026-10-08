@@ -32,6 +32,7 @@ import {
 } from '@/types/friends';
 import { FeedItem } from '@/types/feed';
 import { PaginatedRecommendations } from '@/types/recommendations';
+import { PaginatedNotifications } from '@/types/notifications';
 import { getAccessToken, setAccessToken } from './auth';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
@@ -361,4 +362,22 @@ export const api = {
     authRequest<PaginatedRecommendations>(
       `/recommendations${buildQuery(params)}`,
     ),
+
+  // Notifications (require the current user — auto-authenticated)
+  getNotifications: (page = 1) =>
+    authRequest<PaginatedNotifications>(
+      `/notifications${buildQuery({ page })}`,
+    ),
+
+  getUnreadNotificationCount: () =>
+    authRequest<{ count: number }>('/notifications/unread-count'),
+
+  markNotificationRead: (id: string) =>
+    authRequest<void>(`/notifications/${id}/read`, { method: 'PATCH' }),
+
+  markAllNotificationsRead: () =>
+    authRequest<void>('/notifications/read-all', { method: 'PATCH' }),
+
+  deleteNotification: (id: string) =>
+    authRequest<void>(`/notifications/${id}`, { method: 'DELETE' }),
 };

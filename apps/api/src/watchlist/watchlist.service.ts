@@ -6,7 +6,9 @@ import {
 } from '@nestjs/common';
 import { ActivityType, MediaType, Movie, Prisma, WatchStatus } from '@prisma/client';
 import { ActivityService } from '../activity/activity.service';
+import { FriendsService } from '../friends/friends.service';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TmdbService } from '../tmdb/tmdb.service';
 import { UpdateWatchlistItemDto } from './dto/update-watchlist-item.dto';
@@ -30,6 +32,8 @@ export class WatchlistService {
     private readonly movieCatalog: MovieCatalogService,
     private readonly tmdb: TmdbService,
     private readonly activity: ActivityService,
+    private readonly friends: FriendsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async upsertItem(
@@ -71,6 +75,15 @@ export class WatchlistService {
               },
               tx,
             );
+            if (dto.status === WatchStatus.WATCHED) {
+              const friendIds = await this.friends.getAcceptedFriendIds(userId);
+              await this.notifications.notifyFriendsOfWatched(
+                friendIds,
+                userId,
+                movie.id,
+                tx,
+              );
+            }
             return item;
           })
         : await this.prisma.watchlistItem.update({
@@ -95,6 +108,15 @@ export class WatchlistService {
           },
           tx,
         );
+        if (dto.status === WatchStatus.WATCHED) {
+          const friendIds = await this.friends.getAcceptedFriendIds(userId);
+          await this.notifications.notifyFriendsOfWatched(
+            friendIds,
+            userId,
+            movie.id,
+            tx,
+          );
+        }
         return created;
       });
     } catch (error) {
@@ -235,6 +257,15 @@ export class WatchlistService {
             },
             tx,
           );
+          if (data.status === WatchStatus.WATCHED) {
+            const friendIds = await this.friends.getAcceptedFriendIds(userId);
+            await this.notifications.notifyFriendsOfWatched(
+              friendIds,
+              userId,
+              existing.movieId,
+              tx,
+            );
+          }
           return item;
         })
       : await this.prisma.watchlistItem.update({

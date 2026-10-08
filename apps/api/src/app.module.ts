@@ -5,6 +5,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { FriendsModule } from './friends/friends.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RatingsModule } from './ratings/ratings.module';
 import { RecommendationsModule } from './recommendations/recommendations.module';
@@ -24,6 +25,7 @@ import { WatchlistModule } from './watchlist/watchlist.module';
     ActivityModule,
     UsersModule,
     RecommendationsModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
