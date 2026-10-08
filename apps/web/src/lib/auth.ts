@@ -1,15 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
-// Frontend auth (login/register pages + token issuance) is not implemented yet.
-// This module only defines the storage contract a future auth flow will use:
-// a JWT access token stored under this key. Until that flow exists, this will
-// always read back `null`, and rating UI correctly falls back to a
-// "log in to rate" prompt instead of a fake/insecure workaround.
+// Tiny external store for the access token, shared between plain modules
+// (lib/api.ts's fetch helpers) and React components (via useAccessToken).
+// The refresh token never lives here — it's an HttpOnly cookie the browser
+// manages on its own, invisible to JavaScript.
 const ACCESS_TOKEN_KEY = 'cineorya.accessToken';
 
-export function getAccessToken(): string | null {
+let currentToken: string | null = null;
+let initialized = false;
+const listeners = new Set<() => void>();
+
+function readFromStorage(): string | null {
   if (typeof window === 'undefined') return null;
   try {
     return window.localStorage.getItem(ACCESS_TOKEN_KEY);
@@ -18,23 +21,51 @@ export function getAccessToken(): string | null {
   }
 }
 
-export function useAccessToken(): string | null {
-  const [token, setToken] = useState<string | null>(null);
+function ensureInitialized() {
+  if (!initialized && typeof window !== 'undefined') {
+    currentToken = readFromStorage();
+    initialized = true;
 
-  useEffect(() => {
-    // Reading localStorage (an external store) only works client-side, so
-    // this intentionally syncs React state from it once on mount.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setToken(getAccessToken());
-
-    const handleStorage = (event: StorageEvent) => {
+    window.addEventListener('storage', (event) => {
       if (event.key === ACCESS_TOKEN_KEY) {
-        setToken(event.newValue);
+        currentToken = event.newValue;
+        listeners.forEach((listener) => listener());
       }
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, []);
+    });
+  }
+}
 
-  return token;
+export function getAccessToken(): string | null {
+  ensureInitialized();
+  return currentToken;
+}
+
+export function setAccessToken(token: string | null): void {
+  ensureInitialized();
+  currentToken = token;
+
+  if (typeof window !== 'undefined') {
+    try {
+      if (token) {
+        window.localStorage.setItem(ACCESS_TOKEN_KEY, token);
+      } else {
+        window.localStorage.removeItem(ACCESS_TOKEN_KEY);
+      }
+    } catch {
+      // Ignore storage errors (e.g. private browsing) — the in-memory
+      // value above still keeps the current tab working.
+    }
+  }
+
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+  ensureInitialized();
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useAccessToken(): string | null {
+  return useSyncExternalStore(subscribe, getAccessToken, () => null);
 }

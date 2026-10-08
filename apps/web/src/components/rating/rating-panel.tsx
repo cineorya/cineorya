@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { usePathname } from 'next/navigation';
+import Link from 'next/link';
 import { Star, Trash2 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
-import { useAccessToken } from '@/lib/auth';
+import { useAuth } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
 import { RatingSelector } from './rating-selector';
 
@@ -32,13 +34,14 @@ export function RatingPanel({
   mediaType: 'MOVIE' | 'TV';
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const accessToken = useAccessToken();
+  const { isAuthenticated, loading: authLoading } = useAuth();
+  const pathname = usePathname();
   const queryClient = useQueryClient();
 
   const myRatingQuery = useQuery({
     queryKey: ['my-rating', mediaType, tmdbId],
-    queryFn: () => api.getMyRating(tmdbId, accessToken!),
-    enabled: !!accessToken,
+    queryFn: () => api.getMyRating(tmdbId),
+    enabled: isAuthenticated,
   });
   const existingRating = myRatingQuery.data?.rating ?? null;
 
@@ -68,10 +71,7 @@ export function RatingPanel({
 
   const saveMutation = useMutation({
     mutationFn: () =>
-      api.rate(
-        { tmdbId, mediaType, review: review.trim() || undefined, ...scores },
-        accessToken!,
-      ),
+      api.rate({ tmdbId, mediaType, review: review.trim() || undefined, ...scores }),
     onSuccess: () => {
       invalidateRatingQueries();
       setIsOpen(false);
@@ -80,11 +80,10 @@ export function RatingPanel({
 
   const updateMutation = useMutation({
     mutationFn: () =>
-      api.updateRating(
-        existingRating!.id,
-        { review: review.trim() || undefined, ...scores },
-        accessToken!,
-      ),
+      api.updateRating(existingRating!.id, {
+        review: review.trim() || undefined,
+        ...scores,
+      }),
     onSuccess: () => {
       invalidateRatingQueries();
       setIsOpen(false);
@@ -92,7 +91,7 @@ export function RatingPanel({
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () => api.deleteRating(existingRating!.id, accessToken!),
+    mutationFn: () => api.deleteRating(existingRating!.id),
     onSuccess: () => {
       setScores(DEFAULT_SCORES);
       setReview('');
@@ -107,7 +106,11 @@ export function RatingPanel({
 
   if (!isOpen) {
     return (
-      <Button variant="primary" onClick={() => setIsOpen(true)}>
+      <Button
+        variant="primary"
+        onClick={() => setIsOpen(true)}
+        disabled={authLoading}
+      >
         <Star className="h-4 w-4" />
         {existingRating ? 'Edit Rating' : 'Rate'}
       </Button>
@@ -116,14 +119,26 @@ export function RatingPanel({
 
   return (
     <div className="flex w-full max-w-md flex-col gap-4 rounded-lg border border-neutral-800 bg-neutral-900 p-5">
-      {!accessToken ? (
+      {!isAuthenticated ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-neutral-300">
             You need to log in to rate this title.
           </p>
-          <Button variant="outline" size="sm" onClick={() => setIsOpen(false)}>
-            Close
-          </Button>
+          <div className="flex gap-2">
+            <Link
+              href={`/login?redirect=${encodeURIComponent(pathname)}`}
+              className="inline-flex h-8 items-center justify-center rounded-md bg-red-600 px-3 text-sm font-medium text-white hover:bg-red-500"
+            >
+              Log in
+            </Link>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsOpen(false)}
+            >
+              Close
+            </Button>
+          </div>
         </div>
       ) : (
         <>
@@ -158,7 +173,7 @@ export function RatingPanel({
           {mutationError && (
             <p className="text-sm text-red-400">
               {mutationError instanceof ApiError
-                ? `Failed to save your rating (status ${mutationError.status}).`
+                ? mutationError.message
                 : 'Failed to save your rating.'}
             </p>
           )}

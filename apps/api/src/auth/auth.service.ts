@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { createHash, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -16,7 +17,6 @@ import {
 } from './types/jwt-payload.interface';
 
 const PASSWORD_SALT_ROUNDS = 10;
-const REFRESH_TOKEN_SALT_ROUNDS = 10;
 
 @Injectable()
 export class AuthService {
@@ -97,7 +97,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid refresh token');
     }
 
-    const refreshTokenMatches = await bcrypt.compare(
+    const refreshTokenMatches = this.refreshTokenMatchesHash(
       refreshToken,
       user.refreshTokenHash,
     );
@@ -129,7 +129,10 @@ export class AuthService {
 
   private async issueTokens(userId: string, email: string, role: Role) {
     const accessPayload: AccessTokenPayload = { sub: userId, email, role };
-    const refreshPayload: RefreshTokenPayload = { sub: userId };
+    const refreshPayload: RefreshTokenPayload = {
+      sub: userId,
+      jti: randomUUID(),
+    };
 
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(accessPayload, {
@@ -146,14 +149,27 @@ export class AuthService {
   }
 
   private async setRefreshTokenHash(userId: string, refreshToken: string) {
-    const refreshTokenHash = await bcrypt.hash(
-      refreshToken,
-      REFRESH_TOKEN_SALT_ROUNDS,
-    );
     await this.prisma.user.update({
       where: { id: userId },
-      data: { refreshTokenHash },
+      data: { refreshTokenHash: this.hashRefreshToken(refreshToken) },
     });
+  }
+
+  // Refresh tokens are high-entropy JWTs, not human-guessable secrets, so a
+  // fast SHA-256 digest (compared in constant time) is appropriate here —
+  // unlike passwords, they don't need bcrypt's slow, salted hashing, and
+  // bcrypt would silently truncate them at 72 bytes, making rotation unsafe.
+  private hashRefreshToken(refreshToken: string): string {
+    return createHash('sha256').update(refreshToken).digest('hex');
+  }
+
+  private refreshTokenMatchesHash(refreshToken: string, storedHash: string) {
+    const candidate = Buffer.from(this.hashRefreshToken(refreshToken));
+    const stored = Buffer.from(storedHash);
+    if (candidate.length !== stored.length) {
+      return false;
+    }
+    return timingSafeEqual(candidate, stored);
   }
 
   private sanitizeUser(user: {

@@ -12,6 +12,8 @@ import {
   RatingSummary,
   RatingUpdateInput,
 } from '@/types/ratings';
+import { CurrentUser } from '@/types/auth';
+import { getAccessToken, setAccessToken } from './auth';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
@@ -25,26 +27,41 @@ export class ApiError extends Error {
   }
 }
 
-async function apiFetch<T>(
-  path: string,
-  options: RequestInit & { accessToken?: string } = {},
-): Promise<T> {
-  const { accessToken, headers, ...rest } = options;
+async function parseErrorMessage(response: Response): Promise<string> {
+  try {
+    const data = await response.json();
+    if (data?.message) {
+      return Array.isArray(data.message)
+        ? data.message.join(', ')
+        : String(data.message);
+    }
+  } catch {
+    // Response had no JSON body — fall through to the generic message.
+  }
+  return `Request failed with status ${response.status}`;
+}
 
+/**
+ * Low-level fetch wrapper. Always sends cookies (needed for the HttpOnly
+ * refresh cookie on /auth/* routes) and surfaces backend error messages.
+ * Does not attach an access token or retry on 401 — see `authRequest` below
+ * for that.
+ */
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
-    ...rest,
+    ...options,
+    credentials: 'include',
     headers: {
-      ...(rest.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-      ...headers,
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...options.headers,
     },
   });
 
   if (!response.ok) {
-    throw new ApiError(
-      `Request to ${path} failed with status ${response.status}`,
-      response.status,
-    );
+    throw new ApiError(await parseErrorMessage(response), response.status);
   }
 
   if (response.status === 204) {
@@ -65,22 +82,102 @@ function buildQuery(params: Record<string, string | number | undefined>) {
   return query ? `?${query}` : '';
 }
 
+// Deduplicates concurrent refresh attempts so parallel 401s only trigger one
+// POST /auth/refresh call.
+let refreshPromise: Promise<string | null> | null = null;
+
+async function performRefresh(): Promise<string | null> {
+  if (!refreshPromise) {
+    refreshPromise = request<{ accessToken: string }>('/auth/refresh', {
+      method: 'POST',
+    })
+      .then((res) => {
+        setAccessToken(res.accessToken);
+        return res.accessToken;
+      })
+      .catch(() => {
+        setAccessToken(null);
+        return null;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
+/**
+ * Fetch wrapper for endpoints that require a logged-in user. Attaches the
+ * current access token automatically and, on a 401, attempts exactly one
+ * silent refresh (via the HttpOnly cookie) before retrying the request once.
+ * If the refresh also fails, the access token is cleared and the original
+ * 401 is rethrown — callers end up logged out, never stuck in a loop.
+ */
+async function authRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  isRetry = false,
+): Promise<T> {
+  const token = getAccessToken();
+
+  try {
+    return await request<T>(path, {
+      ...options,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401 && !isRetry) {
+      const newToken = await performRefresh();
+      if (newToken) {
+        return authRequest<T>(path, options, true);
+      }
+    }
+    throw error;
+  }
+}
+
+export const authApi = {
+  register: (username: string, email: string, password: string) =>
+    request<{ user: CurrentUser; accessToken: string }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username, email, password }),
+    }),
+
+  login: (email: string, password: string) =>
+    request<{ user: CurrentUser; accessToken: string }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+
+  logout: () => authRequest<{ success: boolean }>('/auth/logout', {
+    method: 'POST',
+  }),
+
+  me: () => authRequest<CurrentUser>('/auth/me'),
+
+  /** Exposed for an explicit, manual session refresh (e.g. refreshSession()). */
+  refresh: () => performRefresh(),
+};
+
 export const api = {
   getPopularMovies: (page = 1) =>
-    apiFetch<PaginatedResult<MovieCard>>(
+    request<PaginatedResult<MovieCard>>(
       `/movies/popular${buildQuery({ page })}`,
     ),
 
   getPopularTv: (page = 1) =>
-    apiFetch<PaginatedResult<MovieCard>>(`/tv/popular${buildQuery({ page })}`),
+    request<PaginatedResult<MovieCard>>(`/tv/popular${buildQuery({ page })}`),
 
   getTrendingMovies: (window: 'day' | 'week' = 'day', page = 1) =>
-    apiFetch<PaginatedResult<MovieCard>>(
+    request<PaginatedResult<MovieCard>>(
       `/movies/trending${buildQuery({ window, page })}`,
     ),
 
   search: (query: string, page = 1) =>
-    apiFetch<PaginatedResult<MovieCard>>(
+    request<PaginatedResult<MovieCard>>(
       `/search${buildQuery({ query, page })}`,
     ),
 
@@ -90,56 +187,47 @@ export const api = {
     year?: number;
     rating?: number;
     page?: number;
-  }) =>
-    apiFetch<PaginatedResult<MovieCard>>(`/discover${buildQuery(params)}`),
+  }) => request<PaginatedResult<MovieCard>>(`/discover${buildQuery(params)}`),
 
   getMovieDetails: (tmdbId: number | string) =>
-    apiFetch<MovieDetails>(`/movies/${tmdbId}`),
+    request<MovieDetails>(`/movies/${tmdbId}`),
 
   getTvDetails: (tmdbId: number | string) =>
-    apiFetch<TvDetails>(`/tv/${tmdbId}`),
+    request<TvDetails>(`/tv/${tmdbId}`),
 
-  getGenres: () => apiFetch<GenreList>('/genres'),
+  getGenres: () => request<GenreList>('/genres'),
 
-  // Ratings & reviews
+  // Ratings & reviews (public)
   getRatingSummary: (mediaType: 'movie' | 'tv', tmdbId: number | string) =>
-    apiFetch<RatingSummary>(`/${mediaType === 'movie' ? 'movies' : 'tv'}/${tmdbId}/rating-summary`),
+    request<RatingSummary>(
+      `/${mediaType === 'movie' ? 'movies' : 'tv'}/${tmdbId}/rating-summary`,
+    ),
 
   getPublicRatings: (
     mediaType: 'movie' | 'tv',
     tmdbId: number | string,
     page = 1,
   ) =>
-    apiFetch<PaginatedResult<PublicRating>>(
+    request<PaginatedResult<PublicRating>>(
       `/${mediaType === 'movie' ? 'movies' : 'tv'}/${tmdbId}/ratings${buildQuery({ page })}`,
     ),
 
-  getMyRating: (tmdbId: number | string, accessToken: string) =>
-    apiFetch<{ rating: Rating | null }>(`/ratings/me/${tmdbId}`, {
-      accessToken,
-    }),
+  // Ratings & reviews (require the current user — auto-authenticated)
+  getMyRating: (tmdbId: number | string) =>
+    authRequest<{ rating: Rating | null }>(`/ratings/me/${tmdbId}`),
 
-  rate: (input: RatingInput, accessToken: string) =>
-    apiFetch<Rating>('/ratings', {
+  rate: (input: RatingInput) =>
+    authRequest<Rating>('/ratings', {
       method: 'POST',
       body: JSON.stringify(input),
-      accessToken,
     }),
 
-  updateRating: (
-    id: string,
-    input: RatingUpdateInput,
-    accessToken: string,
-  ) =>
-    apiFetch<Rating>(`/ratings/${id}`, {
+  updateRating: (id: string, input: RatingUpdateInput) =>
+    authRequest<Rating>(`/ratings/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-      accessToken,
     }),
 
-  deleteRating: (id: string, accessToken: string) =>
-    apiFetch<void>(`/ratings/${id}`, {
-      method: 'DELETE',
-      accessToken,
-    }),
+  deleteRating: (id: string) =>
+    authRequest<void>(`/ratings/${id}`, { method: 'DELETE' }),
 };

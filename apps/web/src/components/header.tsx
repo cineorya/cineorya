@@ -1,15 +1,79 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Film, Search } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Film, LogOut, Search, User as UserIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/lib/auth-context';
 
 const navItems = [
   { href: '/', label: 'Home' },
   { href: '/movies', label: 'Movies' },
   { href: '/tv', label: 'TV Shows' },
 ];
+
+function AuthArea() {
+  const { user, loading, logout } = useAuth();
+  const router = useRouter();
+
+  if (loading) {
+    return <div className="h-8 w-20 animate-pulse rounded-md bg-neutral-800" />;
+  }
+
+  if (!user) {
+    return (
+      <>
+        <Link
+          href="/login"
+          className="hidden text-sm font-medium text-neutral-300 hover:text-white sm:block"
+        >
+          Login
+        </Link>
+        <Link
+          href="/register"
+          className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-500"
+        >
+          Sign Up
+        </Link>
+      </>
+    );
+  }
+
+  const handleLogout = async () => {
+    await logout();
+    router.push('/');
+  };
+
+  return (
+    <div className="flex items-center gap-3">
+      <div className="hidden items-center gap-2 sm:flex">
+        <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-neutral-800">
+          {user.avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={user.avatarUrl}
+              alt={user.username}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <UserIcon className="h-4 w-4 text-neutral-500" />
+          )}
+        </div>
+        <span className="text-sm font-medium text-neutral-200">
+          {user.username}
+        </span>
+      </div>
+      <button
+        type="button"
+        onClick={handleLogout}
+        className="flex items-center gap-1.5 rounded-md border border-neutral-700 px-3 py-1.5 text-sm font-medium text-neutral-300 hover:bg-neutral-800 hover:text-white"
+      >
+        <LogOut className="h-4 w-4" />
+        <span className="hidden sm:inline">Logout</span>
+      </button>
+    </div>
+  );
+}
 
 export function Header() {
   const pathname = usePathname();
@@ -51,18 +115,7 @@ export function Header() {
           >
             <Search className="h-5 w-5" />
           </Link>
-          <Link
-            href="/login"
-            className="hidden text-sm font-medium text-neutral-300 hover:text-white sm:block"
-          >
-            Login
-          </Link>
-          <Link
-            href="/register"
-            className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-500"
-          >
-            Sign Up
-          </Link>
+          <AuthArea />
         </div>
       </div>
 

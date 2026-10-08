@@ -4,8 +4,13 @@ import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
+
+// Mirrors AuthService's private refresh-token hashing (SHA-256 digest).
+const sha256 = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
 
 const buildUser = (overrides: Partial<Record<string, unknown>> = {}) => ({
   id: 'user-1',
@@ -158,7 +163,7 @@ describe('AuthService', () => {
 
     it('throws UnauthorizedException when stored hash does not match', async () => {
       jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1' });
-      const storedHash = await bcrypt.hash('some-other-token', 4);
+      const storedHash = sha256('some-other-token');
       prisma.user.findUnique.mockResolvedValue(
         buildUser({ refreshTokenHash: storedHash }),
       );
@@ -170,7 +175,7 @@ describe('AuthService', () => {
 
     it('issues new tokens when the refresh token is valid', async () => {
       jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1' });
-      const storedHash = await bcrypt.hash('valid-refresh-token', 4);
+      const storedHash = sha256('valid-refresh-token');
       const user = buildUser({ refreshTokenHash: storedHash });
       prisma.user.findUnique.mockResolvedValue(user);
       prisma.user.update.mockResolvedValue(user);
