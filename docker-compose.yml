@@ -17,5 +17,20 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    container_name: cineorya-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    # No volume: Redis here is a disposable cache (TMDB catalog responses),
+    # never a source of truth — losing its contents on restart just means
+    # the next request for each key re-populates it from TMDB.
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   cineorya_postgres_data:

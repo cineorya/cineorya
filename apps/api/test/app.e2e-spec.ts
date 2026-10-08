@@ -23,6 +23,16 @@ describe('AppController (e2e)', () => {
       .expect('Hello World!');
   });
 
+  it('/health (GET) reports database and redis status', async () => {
+    const res = await request(app.getHttpServer()).get('/health').expect(200);
+
+    expect(res.body.status).toBe('ok');
+    expect(res.body.database).toBe('up');
+    // Redis may or may not be running wherever this suite executes — it's
+    // non-critical, so either value is a valid, correctly-reported state.
+    expect(['up', 'down']).toContain(res.body.redis);
+  });
+
   afterEach(async () => {
     await app.close();
   });

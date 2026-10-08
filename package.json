@@ -14,7 +14,7 @@
     "lint": "pnpm --filter web run lint",
     "test": "pnpm --filter api run test",
     "test:e2e": "pnpm --filter api run test:e2e",
-    "db:up": "docker compose up -d postgres",
+    "db:up": "docker compose up -d postgres redis",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter api exec prisma migrate dev",
     "db:generate": "pnpm --filter api exec prisma generate",

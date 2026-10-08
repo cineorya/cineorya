@@ -1,4 +1,5 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { CacheService } from '../cache/cache.service';
 import { DiscoverQueryDto } from './dto/discover-query.dto';
 import { PaginationQueryDto } from './dto/pagination-query.dto';
 import { SearchQueryDto } from './dto/search-query.dto';
@@ -26,47 +27,74 @@ function toPaginatedResult<T>(
   };
 }
 
+// TTLs, in seconds. Public, rarely-changing TMDB catalog data only — see
+// CacheService for the cache-aside mechanics and Redis-down fallback.
+const TTL = {
+  POPULAR: 60 * 30, // 30 minutes
+  TRENDING: 60 * 15, // 15 minutes
+  GENRES: 60 * 60 * 24, // 24 hours
+  DETAILS: 60 * 60, // 1 hour
+};
+
 @Controller()
 export class TmdbController {
-  constructor(private readonly tmdb: TmdbService) {}
+  constructor(
+    private readonly tmdb: TmdbService,
+    private readonly cache: CacheService,
+  ) {}
 
   @Get('movies/popular')
   async getPopularMovies(
     @Query() query: PaginationQueryDto,
   ): Promise<PaginatedResult<MovieCard>> {
-    const raw = await this.tmdb.getPopularMovies(query.page ?? 1);
-    return toPaginatedResult(raw, raw.results.map(toMovieCard));
+    const page = query.page ?? 1;
+    return this.cache.getOrSet(`tmdb:movies:popular:${page}`, TTL.POPULAR, async () => {
+      const raw = await this.tmdb.getPopularMovies(page);
+      return toPaginatedResult(raw, raw.results.map(toMovieCard));
+    });
   }
 
   @Get('movies/trending')
   async getTrendingMovies(
     @Query() query: TrendingQueryDto,
   ): Promise<PaginatedResult<MovieCard>> {
-    const raw = await this.tmdb.getTrendingMovies(
-      query.window ?? 'day',
-      query.page ?? 1,
+    const window = query.window ?? 'day';
+    const page = query.page ?? 1;
+    return this.cache.getOrSet(
+      `tmdb:trending:movies:${window}:${page}`,
+      TTL.TRENDING,
+      async () => {
+        const raw = await this.tmdb.getTrendingMovies(window, page);
+        return toPaginatedResult(raw, raw.results.map(toMovieCard));
+      },
     );
-    return toPaginatedResult(raw, raw.results.map(toMovieCard));
   }
 
   @Get('movies/:tmdbId')
   async getMovieDetails(@Param('tmdbId', ParseIntPipe) tmdbId: number) {
-    const raw = await this.tmdb.getMovieDetails(tmdbId);
-    return toMovieDetails(raw);
+    return this.cache.getOrSet(`tmdb:movie:${tmdbId}`, TTL.DETAILS, async () => {
+      const raw = await this.tmdb.getMovieDetails(tmdbId);
+      return toMovieDetails(raw);
+    });
   }
 
   @Get('tv/popular')
   async getPopularTv(
     @Query() query: PaginationQueryDto,
   ): Promise<PaginatedResult<MovieCard>> {
-    const raw = await this.tmdb.getPopularTv(query.page ?? 1);
-    return toPaginatedResult(raw, raw.results.map(toTvCard));
+    const page = query.page ?? 1;
+    return this.cache.getOrSet(`tmdb:tv:popular:${page}`, TTL.POPULAR, async () => {
+      const raw = await this.tmdb.getPopularTv(page);
+      return toPaginatedResult(raw, raw.results.map(toTvCard));
+    });
   }
 
   @Get('tv/:tmdbId')
   async getTvDetails(@Param('tmdbId', ParseIntPipe) tmdbId: number) {
-    const raw = await this.tmdb.getTvDetails(tmdbId);
-    return toTvDetails(raw);
+    return this.cache.getOrSet(`tmdb:tv:${tmdbId}`, TTL.DETAILS, async () => {
+      const raw = await this.tmdb.getTvDetails(tmdbId);
+      return toTvDetails(raw);
+    });
   }
 
   @Get('search')
@@ -103,13 +131,15 @@ export class TmdbController {
 
   @Get('genres')
   async getGenres() {
-    const [movieGenres, tvGenres] = await Promise.all([
-      this.tmdb.getMovieGenres(),
-      this.tmdb.getTvGenres(),
-    ]);
-    return {
-      movie: movieGenres.genres,
-      tv: tvGenres.genres,
-    };
+    return this.cache.getOrSet('tmdb:genres', TTL.GENRES, async () => {
+      const [movieGenres, tvGenres] = await Promise.all([
+        this.tmdb.getMovieGenres(),
+        this.tmdb.getTvGenres(),
+      ]);
+      return {
+        movie: movieGenres.genres,
+        tv: tvGenres.genres,
+      };
+    });
   }
 }

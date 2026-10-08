@@ -16,7 +16,8 @@ Cineorya — веб-платформа для каталогизации, пои
 - отслеживание прогресса просмотра сериалов;
 - система друзей и лента активности друзей;
 - рекомендации;
-- простая админ-панель.
+- простая админ-панель;
+- Redis-кеширование публичного TMDB-каталога.
 
 ## Стек
 
@@ -40,12 +41,30 @@ cineorya/
 ├── packages/
 │   └── shared/      # общие типы/утилиты для web и api
 ├── docs/
-├── docker-compose.yml   # локальный PostgreSQL 16
+├── docker-compose.yml   # локальный PostgreSQL 16 + Redis 7
 ├── .gitignore
 ├── package.json
 ├── pnpm-workspace.yaml
 └── README.md
 ```
+
+Поток данных:
+
+```
+Next.js (web)
+    ↓
+NestJS (api)
+    ↓               ↘
+PostgreSQL        Redis (кеш TMDB-каталога)
+                       ↓
+                     TMDB API
+```
+
+Redis используется как **некритичный** cache-aside слой только для часто запрашиваемых,
+редко меняющихся публичных данных TMDB-каталога (popular/trending/genres/детали фильма или
+сериала) — см. `apps/api/src/cache`. Персональные данные (auth, профиль, рейтинги,
+watchlist, notifications, admin) никогда не кешируются. Если Redis недоступен, API
+продолжает работать штатно, просто без кеша — см. раздел «Redis» ниже.
 
 ## Локальный запуск
 
@@ -53,7 +72,7 @@ cineorya/
 
 - Node.js 18+
 - pnpm 9+ (`corepack enable` или `npm install -g pnpm`)
-- Docker (для локального PostgreSQL)
+- Docker (для локального PostgreSQL и Redis)
 
 ### Установка зависимостей
 
@@ -70,10 +89,10 @@ cp .env.example .env
 cp apps/api/.env.example apps/api/.env
 ```
 
-Запустите локальный PostgreSQL и примените миграции:
+Запустите локальный PostgreSQL + Redis и примените миграции:
 
 ```bash
-pnpm db:up        # поднять PostgreSQL 16 в Docker
+pnpm db:up        # поднять PostgreSQL 16 и Redis 7 в Docker
 pnpm db:migrate    # создать/применить Prisma-миграции
 pnpm db:generate   # сгенерировать Prisma Client
 ```
@@ -81,8 +100,36 @@ pnpm db:generate   # сгенерировать Prisma Client
 Другие команды для работы с БД:
 
 ```bash
-pnpm db:down     # остановить PostgreSQL
+pnpm db:down     # остановить PostgreSQL и Redis
 pnpm db:studio   # открыть Prisma Studio
+```
+
+## Redis
+
+Redis is used as a non-critical cache for frequently requested TMDB catalog data
+(`GET /movies/popular`, `/tv/popular`, `/movies/trending`, `/genres`, а также детали
+конкретного фильма/сериала по `tmdbId`). Кешируется уже нормализованный Cineorya-формат
+ответа, а не сырой TMDB JSON — так внутренний формат TMDB может меняться без последствий
+для структуры кеша.
+
+Инвалидация — простой TTL (30 минут для popular, 15 минут для trending, 1 час для деталей
+фильма/сериала, 24 часа для списка жанров), без сложной event-based инвалидации. Персональные
+данные (auth, `/users/me`, ratings/watchlist текущего пользователя, notifications, admin
+endpoints) никогда не кешируются и не используют Redis как session store.
+
+Если Redis недоступен (контейнер не запущен, упал в середине работы) — API продолжает
+работать: запросы просто идут напрямую в TMDB без кеша, в логах появляется предупреждение
+(`CacheService`), и ни один endpoint не возвращает ошибку только из-за недоступности Redis.
+`GET /health` отдельно показывает состояние Redis (`"redis": "up" | "down"`), не влияя на
+общий `status`, который зависит только от PostgreSQL.
+
+Проверить вручную:
+
+```bash
+docker compose exec redis redis-cli KEYS "tmdb:*"
+docker compose exec redis redis-cli TTL "tmdb:movies:popular:1"
+docker compose stop redis   # API продолжит работать, просто без кеша
+docker compose start redis  # для повторного подключения нужен перезапуск backend-процесса
 ```
 
 ### Запуск в режиме разработки
@@ -100,7 +147,7 @@ pnpm dev:web   # Next.js — http://localhost:3000
 pnpm dev:api   # NestJS  — http://localhost:3001
 ```
 
-Проверка подключения backend к БД: `GET http://localhost:3001/health`.
+Проверка подключения backend к PostgreSQL и Redis: `GET http://localhost:3001/health`.
 
 ### Сборка
 

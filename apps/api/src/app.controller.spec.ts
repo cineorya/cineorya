@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { CacheService } from './cache/cache.service';
 import { PrismaService } from './prisma/prisma.service';
 
 describe('AppController', () => {
@@ -12,6 +13,7 @@ describe('AppController', () => {
       providers: [
         AppService,
         { provide: PrismaService, useValue: {} },
+        { provide: CacheService, useValue: { isHealthy: jest.fn() } },
       ],
     }).compile();
 

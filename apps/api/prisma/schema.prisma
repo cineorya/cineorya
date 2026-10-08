@@ -123,6 +123,10 @@ model Rating {
   movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
 
   @@unique([userId, movieId])
+  // getPublicRatings/getRatingSummary filter by movieId alone and sort by
+  // createdAt — the (userId, movieId) unique index above can't serve that
+  // (movieId isn't its leftmost column), so this is a genuinely separate index.
+  @@index([movieId, createdAt])
   @@map("ratings")
 }
 
@@ -140,6 +144,9 @@ model WatchlistItem {
   movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
 
   @@unique([userId, movieId])
+  // getWatchlist filters by userId + an optional status — a dedicated index
+  // serves that better than the (userId, movieId) unique index can.
+  @@index([userId, status])
   @@map("watchlist_items")
 }
 
@@ -177,6 +184,11 @@ model Friendship {
   addressee User @relation("FriendshipAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
 
   @@unique([userAId, userBId])
+  // getIncomingRequests / getOutgoingRequests filter by exactly these pairs;
+  // the (userAId, userBId) unique index doesn't help since neither query
+  // knows in advance which side of that normalized pair it's looking for.
+  @@index([addresseeId, status])
+  @@index([requesterId, status])
   @@map("friendships")
 }
 
