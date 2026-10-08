@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
-import { TmdbModule } from '../tmdb/tmdb.module';
+import { MovieCatalogModule } from '../movies/movie-catalog.module';
 import { RatingsController } from './ratings.controller';
 import { RatingsService } from './ratings.service';
 
 @Module({
-  imports: [TmdbModule],
+  imports: [MovieCatalogModule],
   controllers: [RatingsController],
   providers: [RatingsService],
 })

@@ -58,7 +58,7 @@ describe('Ratings (e2e)', () => {
   it('completes the full rate -> get -> summary -> edit -> delete flow', async () => {
     // No rating yet.
     const beforeRes = await request(app.getHttpServer())
-      .get(`/ratings/me/${TMDB_MOVIE_ID}`)
+      .get(`/ratings/me/${TMDB_MOVIE_ID}?mediaType=MOVIE`)
       .set('Authorization', `Bearer ${ownerAccessToken}`)
       .expect(200);
     expect(beforeRes.body).toEqual({ rating: null });
@@ -89,14 +89,14 @@ describe('Ratings (e2e)', () => {
     const ratingId: string = rateRes.body.id;
 
     const movieRow = await prisma.movie.findUnique({
-      where: { tmdbId: TMDB_MOVIE_ID },
+      where: { tmdbId_mediaType: { tmdbId: TMDB_MOVIE_ID, mediaType: 'MOVIE' } },
     });
     expect(movieRow).not.toBeNull();
     expect(movieRow?.title).toBe('Interstellar');
 
     // GET own rating.
     const meRatingRes = await request(app.getHttpServer())
-      .get(`/ratings/me/${TMDB_MOVIE_ID}`)
+      .get(`/ratings/me/${TMDB_MOVIE_ID}?mediaType=MOVIE`)
       .set('Authorization', `Bearer ${ownerAccessToken}`)
       .expect(200);
     expect(meRatingRes.body.rating).toMatchObject({ id: ratingId, plot: 10 });
@@ -185,7 +185,7 @@ describe('Ratings (e2e)', () => {
       .expect(204);
 
     const afterDeleteRes = await request(app.getHttpServer())
-      .get(`/ratings/me/${TMDB_MOVIE_ID}`)
+      .get(`/ratings/me/${TMDB_MOVIE_ID}?mediaType=MOVIE`)
       .set('Authorization', `Bearer ${ownerAccessToken}`)
       .expect(200);
     expect(afterDeleteRes.body).toEqual({ rating: null });

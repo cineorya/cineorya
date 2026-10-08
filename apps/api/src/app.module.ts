@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RatingsModule } from './ratings/ratings.module';
 import { TmdbModule } from './tmdb/tmdb.module';
+import { WatchlistModule } from './watchlist/watchlist.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { TmdbModule } from './tmdb/tmdb.module';
     AuthModule,
     TmdbModule,
     RatingsModule,
+    WatchlistModule,
   ],
   controllers: [AppController],
   providers: [AppService],

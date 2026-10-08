@@ -6,7 +6,7 @@ import { Film, LogOut, Search, User as UserIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth-context';
 
-const navItems = [
+const baseNavItems = [
   { href: '/', label: 'Home' },
   { href: '/movies', label: 'Movies' },
   { href: '/tv', label: 'TV Shows' },
@@ -77,6 +77,11 @@ function AuthArea() {
 
 export function Header() {
   const pathname = usePathname();
+  const { isAuthenticated } = useAuth();
+
+  const navItems = isAuthenticated
+    ? [...baseNavItems, { href: '/watchlist', label: 'Watchlist' }]
+    : baseNavItems;
 
   return (
     <header className="sticky top-0 z-50 border-b border-neutral-800 bg-neutral-950/90 backdrop-blur">

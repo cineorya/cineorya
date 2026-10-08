@@ -12,6 +12,7 @@ import {
   TmdbMovieSummary,
   TmdbMultiSearchResult,
   TmdbPaginatedResponse,
+  TmdbSeasonDetails,
   TmdbTvDetails,
   TmdbTvSummary,
 } from './types/tmdb-raw.types';
@@ -106,6 +107,12 @@ export class TmdbService {
     return this.request<TmdbTvDetails>(`/tv/${tmdbId}`, {
       append_to_response: 'credits,videos',
     });
+  }
+
+  getTvSeasonDetails(tmdbId: number, seasonNumber: number) {
+    return this.request<TmdbSeasonDetails>(
+      `/tv/${tmdbId}/season/${seasonNumber}`,
+    );
   }
 
   getMovieGenres() {

@@ -131,6 +131,16 @@ export interface TmdbTvDetails {
   videos?: TmdbVideosResponse;
 }
 
+export interface TmdbEpisode {
+  episode_number: number;
+}
+
+export interface TmdbSeasonDetails {
+  id: number;
+  season_number: number;
+  episodes: TmdbEpisode[];
+}
+
 export interface TmdbGenreListResponse {
   genres: TmdbGenre[];
 }

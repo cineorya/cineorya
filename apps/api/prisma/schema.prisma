@@ -20,6 +20,12 @@ enum MediaType {
   TV
 }
 
+enum WatchStatus {
+  PLANNED
+  WATCHING
+  WATCHED
+}
+
 model User {
   id               String   @id @default(uuid())
   email            String   @unique
@@ -31,14 +37,15 @@ model User {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  ratings Rating[]
+  ratings        Rating[]
+  watchlistItems WatchlistItem[]
 
   @@map("users")
 }
 
 model Movie {
   id            String    @id @default(uuid())
-  tmdbId        Int       @unique
+  tmdbId        Int
   title         String
   originalTitle String?
   overview      String?
@@ -49,8 +56,10 @@ model Movie {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  ratings Rating[]
+  ratings        Rating[]
+  watchlistItems WatchlistItem[]
 
+  @@unique([tmdbId, mediaType])
   @@map("movies")
 }
 
@@ -72,4 +81,21 @@ model Rating {
 
   @@unique([userId, movieId])
   @@map("ratings")
+}
+
+model WatchlistItem {
+  id             String      @id @default(uuid())
+  userId         String
+  movieId        String
+  status         WatchStatus @default(PLANNED)
+  currentSeason  Int?
+  currentEpisode Int?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@map("watchlist_items")
 }

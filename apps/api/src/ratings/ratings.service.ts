@@ -4,8 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { MediaType, Movie } from '@prisma/client';
-import { toMovieDetails, toTvDetails } from '../tmdb/mappers';
-import { TmdbService } from '../tmdb/tmdb.service';
+import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateRatingDto } from './dto/update-rating.dto';
 import { UpsertRatingDto } from './dto/upsert-rating.dto';
@@ -18,14 +17,17 @@ const CRITERIA_KEYS = ['plot', 'acting', 'visuals', 'music', 'overall'] as const
 export class RatingsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly tmdb: TmdbService,
+    private readonly movieCatalog: MovieCatalogService,
   ) {}
 
   async upsertRating(
     userId: string,
     dto: UpsertRatingDto,
   ): Promise<RatingResponse> {
-    const movie = await this.findOrCreateMovie(dto.tmdbId, dto.mediaType);
+    const movie = await this.movieCatalog.findOrCreateMovie(
+      dto.tmdbId,
+      dto.mediaType,
+    );
 
     const rating = await this.prisma.rating.upsert({
       where: { userId_movieId: { userId, movieId: movie.id } },
@@ -65,8 +67,9 @@ export class RatingsService {
   async getMyRatingForMovie(
     userId: string,
     tmdbId: number,
+    mediaType: MediaType,
   ): Promise<RatingResponse | null> {
-    const movie = await this.prisma.movie.findUnique({ where: { tmdbId } });
+    const movie = await this.movieCatalog.findMovie(tmdbId, mediaType);
     if (!movie) {
       return null;
     }
@@ -128,6 +131,7 @@ export class RatingsService {
 
   async getPublicRatings(
     tmdbId: number,
+    mediaType: MediaType,
     page: number,
   ): Promise<{
     page: number;
@@ -135,7 +139,7 @@ export class RatingsService {
     totalResults: number;
     results: PublicRatingResponse[];
   }> {
-    const movie = await this.prisma.movie.findUnique({ where: { tmdbId } });
+    const movie = await this.movieCatalog.findMovie(tmdbId, mediaType);
     if (!movie) {
       return { page: 1, totalPages: 0, totalResults: 0, results: [] };
     }
@@ -170,8 +174,11 @@ export class RatingsService {
     };
   }
 
-  async getRatingSummary(tmdbId: number): Promise<RatingSummary> {
-    const movie = await this.prisma.movie.findUnique({ where: { tmdbId } });
+  async getRatingSummary(
+    tmdbId: number,
+    mediaType: MediaType,
+  ): Promise<RatingSummary> {
+    const movie = await this.movieCatalog.findMovie(tmdbId, mediaType);
     const empty: RatingSummary = {
       average: 0,
       count: 0,
@@ -212,50 +219,6 @@ export class RatingsService {
     );
 
     return { average, count, criteria };
-  }
-
-  private async findOrCreateMovie(
-    tmdbId: number,
-    mediaType: MediaType,
-  ): Promise<Movie> {
-    const existing = await this.prisma.movie.findUnique({ where: { tmdbId } });
-    if (existing) {
-      return existing;
-    }
-
-    if (mediaType === MediaType.TV) {
-      const raw = await this.tmdb.getTvDetails(tmdbId);
-      const details = toTvDetails(raw);
-      return this.prisma.movie.create({
-        data: {
-          tmdbId: details.tmdbId,
-          title: details.title,
-          originalTitle: details.originalTitle,
-          overview: details.overview,
-          posterPath: details.posterPath,
-          backdropPath: details.backdropPath,
-          releaseDate: details.firstAirDate
-            ? new Date(details.firstAirDate)
-            : null,
-          mediaType: MediaType.TV,
-        },
-      });
-    }
-
-    const raw = await this.tmdb.getMovieDetails(tmdbId);
-    const details = toMovieDetails(raw);
-    return this.prisma.movie.create({
-      data: {
-        tmdbId: details.tmdbId,
-        title: details.title,
-        originalTitle: details.originalTitle,
-        overview: details.overview,
-        posterPath: details.posterPath,
-        backdropPath: details.backdropPath,
-        releaseDate: details.releaseDate ? new Date(details.releaseDate) : null,
-        mediaType: MediaType.MOVIE,
-      },
-    });
   }
 
   private toRatingResponse(

@@ -13,6 +13,11 @@ import {
   RatingUpdateInput,
 } from '@/types/ratings';
 import { CurrentUser } from '@/types/auth';
+import {
+  WatchlistItem,
+  WatchlistUpdateInput,
+  WatchlistUpsertInput,
+} from '@/types/watchlist';
 import { getAccessToken, setAccessToken } from './auth';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
@@ -213,8 +218,10 @@ export const api = {
     ),
 
   // Ratings & reviews (require the current user — auto-authenticated)
-  getMyRating: (tmdbId: number | string) =>
-    authRequest<{ rating: Rating | null }>(`/ratings/me/${tmdbId}`),
+  getMyRating: (tmdbId: number | string, mediaType: 'MOVIE' | 'TV') =>
+    authRequest<{ rating: Rating | null }>(
+      `/ratings/me/${tmdbId}${buildQuery({ mediaType })}`,
+    ),
 
   rate: (input: RatingInput) =>
     authRequest<Rating>('/ratings', {
@@ -230,4 +237,34 @@ export const api = {
 
   deleteRating: (id: string) =>
     authRequest<void>(`/ratings/${id}`, { method: 'DELETE' }),
+
+  // Watchlist (require the current user — auto-authenticated)
+  getWatchlist: (params: {
+    status?: string;
+    mediaType?: 'MOVIE' | 'TV';
+    page?: number;
+  } = {}) =>
+    authRequest<PaginatedResult<WatchlistItem>>(
+      `/watchlist${buildQuery(params)}`,
+    ),
+
+  getWatchlistItem: (tmdbId: number | string, mediaType: 'MOVIE' | 'TV') =>
+    authRequest<{ item: WatchlistItem | null }>(
+      `/watchlist/${tmdbId}${buildQuery({ mediaType })}`,
+    ),
+
+  addToWatchlist: (input: WatchlistUpsertInput) =>
+    authRequest<WatchlistItem>('/watchlist', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  updateWatchlistItem: (id: string, input: WatchlistUpdateInput) =>
+    authRequest<WatchlistItem>(`/watchlist/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+
+  removeFromWatchlist: (id: string) =>
+    authRequest<void>(`/watchlist/${id}`, { method: 'DELETE' }),
 };

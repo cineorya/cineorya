@@ -2,15 +2,16 @@
 
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Clock, Play, Plus, Star } from 'lucide-react';
+import { Clock, Play, Star } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RatingPanel } from '@/components/rating/rating-panel';
 import { RatingSection } from '@/components/rating/rating-section';
+import { WatchlistPanel } from '@/components/watchlist/watchlist-panel';
 
 function getYear(date: string | null): string | null {
   if (!date) return null;
@@ -130,10 +131,7 @@ export default function MovieDetailsPage() {
 
           <div className="flex flex-wrap gap-3">
             <RatingPanel tmdbId={data.tmdbId} mediaType="MOVIE" />
-            <Button variant="outline">
-              <Plus className="h-4 w-4" />
-              Add to Watchlist
-            </Button>
+            <WatchlistPanel tmdbId={data.tmdbId} mediaType="MOVIE" />
             {data.trailerUrl && (
               <a
                 href={data.trailerUrl}

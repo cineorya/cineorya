@@ -40,7 +40,7 @@ export function RatingPanel({
 
   const myRatingQuery = useQuery({
     queryKey: ['my-rating', mediaType, tmdbId],
-    queryFn: () => api.getMyRating(tmdbId),
+    queryFn: () => api.getMyRating(tmdbId, mediaType),
     enabled: isAuthenticated,
   });
   const existingRating = myRatingQuery.data?.rating ?? null;

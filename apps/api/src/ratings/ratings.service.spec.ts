@@ -3,8 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { validate } from 'class-validator';
 import { MediaType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { TmdbService } from '../tmdb/tmdb.service';
-import { TmdbMovieDetails, TmdbTvDetails } from '../tmdb/types/tmdb-raw.types';
+import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { UpsertRatingDto } from './dto/upsert-rating.dto';
 import { RatingsService } from './ratings.service';
 
@@ -38,30 +37,9 @@ const buildRating = (overrides: Partial<Record<string, unknown>> = {}) => ({
   ...overrides,
 });
 
-const tmdbMovieDetailsFixture: TmdbMovieDetails = {
-  id: 157336,
-  title: 'Interstellar',
-  original_title: 'Interstellar',
-  overview: 'A space odyssey',
-  poster_path: '/poster.jpg',
-  backdrop_path: '/backdrop.jpg',
-  release_date: '2014-11-05',
-};
-
-const tmdbTvDetailsFixture: TmdbTvDetails = {
-  id: 1396,
-  name: 'Breaking Bad',
-  original_name: 'Breaking Bad',
-  overview: 'A chemistry teacher turns to crime',
-  poster_path: '/bb.jpg',
-  backdrop_path: '/bb-backdrop.jpg',
-  first_air_date: '2008-01-20',
-};
-
 describe('RatingsService', () => {
   let service: RatingsService;
   let prisma: {
-    movie: { findUnique: jest.Mock; create: jest.Mock };
     rating: {
       upsert: jest.Mock;
       findMany: jest.Mock;
@@ -72,11 +50,10 @@ describe('RatingsService', () => {
       aggregate: jest.Mock;
     };
   };
-  let tmdb: { getMovieDetails: jest.Mock; getTvDetails: jest.Mock };
+  let movieCatalog: { findOrCreateMovie: jest.Mock; findMovie: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
-      movie: { findUnique: jest.fn(), create: jest.fn() },
       rating: {
         upsert: jest.fn(),
         findMany: jest.fn(),
@@ -87,13 +64,13 @@ describe('RatingsService', () => {
         aggregate: jest.fn(),
       },
     };
-    tmdb = { getMovieDetails: jest.fn(), getTvDetails: jest.fn() };
+    movieCatalog = { findOrCreateMovie: jest.fn(), findMovie: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RatingsService,
         { provide: PrismaService, useValue: prisma },
-        { provide: TmdbService, useValue: tmdb },
+        { provide: MovieCatalogService, useValue: movieCatalog },
       ],
     }).compile();
 
@@ -101,11 +78,8 @@ describe('RatingsService', () => {
   });
 
   describe('upsertRating', () => {
-    it('creates the Movie locally from TMDB when it does not exist yet', async () => {
-      prisma.movie.findUnique.mockResolvedValue(null);
-      tmdb.getMovieDetails.mockResolvedValue(tmdbMovieDetailsFixture);
-      const createdMovie = buildMovie();
-      prisma.movie.create.mockResolvedValue(createdMovie);
+    it('delegates Movie lookup/creation to MovieCatalogService with the right (tmdbId, mediaType)', async () => {
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
       prisma.rating.upsert.mockResolvedValue(buildRating());
 
       await service.upsertRating('user-1', {
@@ -119,64 +93,14 @@ describe('RatingsService', () => {
         review: 'Great movie',
       });
 
-      expect(tmdb.getMovieDetails).toHaveBeenCalledWith(157336);
-      expect(prisma.movie.create).toHaveBeenCalledTimes(1);
-      const createArgs = prisma.movie.create.mock.calls[0][0].data;
-      expect(createArgs).toMatchObject({
-        tmdbId: 157336,
-        title: 'Interstellar',
-        mediaType: MediaType.MOVIE,
-      });
-    });
-
-    it('creates a TV Movie row using the TV mapper when mediaType is TV', async () => {
-      prisma.movie.findUnique.mockResolvedValue(null);
-      tmdb.getTvDetails.mockResolvedValue(tmdbTvDetailsFixture);
-      prisma.movie.create.mockResolvedValue(
-        buildMovie({ tmdbId: 1396, title: 'Breaking Bad', mediaType: MediaType.TV }),
+      expect(movieCatalog.findOrCreateMovie).toHaveBeenCalledWith(
+        157336,
+        MediaType.MOVIE,
       );
-      prisma.rating.upsert.mockResolvedValue(buildRating({ movieId: 'movie-1' }));
-
-      await service.upsertRating('user-1', {
-        tmdbId: 1396,
-        mediaType: MediaType.TV,
-        plot: 10,
-        acting: 10,
-        visuals: 9,
-        music: 9,
-        overall: 10,
-      });
-
-      expect(tmdb.getTvDetails).toHaveBeenCalledWith(1396);
-      expect(tmdb.getMovieDetails).not.toHaveBeenCalled();
-      const createArgs = prisma.movie.create.mock.calls[0][0].data;
-      expect(createArgs).toMatchObject({
-        tmdbId: 1396,
-        title: 'Breaking Bad',
-        mediaType: MediaType.TV,
-      });
-    });
-
-    it('does not call TMDB when the Movie already exists locally', async () => {
-      prisma.movie.findUnique.mockResolvedValue(buildMovie());
-      prisma.rating.upsert.mockResolvedValue(buildRating());
-
-      await service.upsertRating('user-1', {
-        tmdbId: 157336,
-        mediaType: MediaType.MOVIE,
-        plot: 8,
-        acting: 8,
-        visuals: 8,
-        music: 8,
-        overall: 8,
-      });
-
-      expect(tmdb.getMovieDetails).not.toHaveBeenCalled();
-      expect(prisma.movie.create).not.toHaveBeenCalled();
     });
 
     it('upserts on the unique (userId, movieId) pair so re-rating updates instead of duplicating', async () => {
-      prisma.movie.findUnique.mockResolvedValue(buildMovie());
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
       prisma.rating.upsert.mockResolvedValue(buildRating({ plot: 7 }));
 
       await service.upsertRating('user-1', {
@@ -197,7 +121,7 @@ describe('RatingsService', () => {
     });
 
     it('returns a normalized response without leaking internal fields', async () => {
-      prisma.movie.findUnique.mockResolvedValue(buildMovie());
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
       prisma.rating.upsert.mockResolvedValue(buildRating());
 
       const result = await service.upsertRating('user-1', {
@@ -273,30 +197,51 @@ describe('RatingsService', () => {
 
   describe('getMyRatingForMovie', () => {
     it('returns null when the movie was never stored locally', async () => {
-      prisma.movie.findUnique.mockResolvedValue(null);
+      movieCatalog.findMovie.mockResolvedValue(null);
 
-      const result = await service.getMyRatingForMovie('user-1', 999999);
+      const result = await service.getMyRatingForMovie(
+        'user-1',
+        999999,
+        MediaType.MOVIE,
+      );
 
       expect(result).toBeNull();
       expect(prisma.rating.findUnique).not.toHaveBeenCalled();
     });
 
     it('returns null when the movie exists but the user never rated it', async () => {
-      prisma.movie.findUnique.mockResolvedValue(buildMovie());
+      movieCatalog.findMovie.mockResolvedValue(buildMovie());
       prisma.rating.findUnique.mockResolvedValue(null);
 
-      const result = await service.getMyRatingForMovie('user-1', 157336);
+      const result = await service.getMyRatingForMovie(
+        'user-1',
+        157336,
+        MediaType.MOVIE,
+      );
 
       expect(result).toBeNull();
     });
 
     it('returns the rating when it exists', async () => {
-      prisma.movie.findUnique.mockResolvedValue(buildMovie());
+      movieCatalog.findMovie.mockResolvedValue(buildMovie());
       prisma.rating.findUnique.mockResolvedValue(buildRating());
 
-      const result = await service.getMyRatingForMovie('user-1', 157336);
+      const result = await service.getMyRatingForMovie(
+        'user-1',
+        157336,
+        MediaType.MOVIE,
+      );
 
       expect(result).toMatchObject({ tmdbId: 157336, overall: 10 });
+    });
+
+    it('disambiguates a shared tmdbId by passing mediaType through to MovieCatalogService', async () => {
+      movieCatalog.findMovie.mockResolvedValue(buildMovie({ mediaType: MediaType.TV }));
+      prisma.rating.findUnique.mockResolvedValue(buildRating());
+
+      await service.getMyRatingForMovie('user-1', 157336, MediaType.TV);
+
+      expect(movieCatalog.findMovie).toHaveBeenCalledWith(157336, MediaType.TV);
     });
   });
 
@@ -373,9 +318,13 @@ describe('RatingsService', () => {
 
   describe('getPublicRatings', () => {
     it('returns an empty page when the movie was never rated', async () => {
-      prisma.movie.findUnique.mockResolvedValue(null);
+      movieCatalog.findMovie.mockResolvedValue(null);
 
-      const result = await service.getPublicRatings(999999, 1);
+      const result = await service.getPublicRatings(
+        999999,
+        MediaType.MOVIE,
+        1,
+      );
 
       expect(result).toEqual({
         page: 1,
@@ -386,7 +335,7 @@ describe('RatingsService', () => {
     });
 
     it('returns reviewer username/avatar without exposing internal ids', async () => {
-      prisma.movie.findUnique.mockResolvedValue(buildMovie());
+      movieCatalog.findMovie.mockResolvedValue(buildMovie());
       prisma.rating.findMany.mockResolvedValue([
         {
           ...buildRating(),
@@ -395,7 +344,11 @@ describe('RatingsService', () => {
       ]);
       prisma.rating.count.mockResolvedValue(1);
 
-      const result = await service.getPublicRatings(157336, 1);
+      const result = await service.getPublicRatings(
+        157336,
+        MediaType.MOVIE,
+        1,
+      );
 
       expect(result.totalResults).toBe(1);
       expect(result.results[0]).toEqual({
@@ -415,9 +368,9 @@ describe('RatingsService', () => {
 
   describe('getRatingSummary', () => {
     it('returns a zero-filled summary when the movie has no ratings yet', async () => {
-      prisma.movie.findUnique.mockResolvedValue(null);
+      movieCatalog.findMovie.mockResolvedValue(null);
 
-      const result = await service.getRatingSummary(999999);
+      const result = await service.getRatingSummary(999999, MediaType.MOVIE);
 
       expect(result).toEqual({
         average: 0,
@@ -427,13 +380,13 @@ describe('RatingsService', () => {
     });
 
     it('returns a zero-filled summary when the movie exists but has zero ratings', async () => {
-      prisma.movie.findUnique.mockResolvedValue(buildMovie());
+      movieCatalog.findMovie.mockResolvedValue(buildMovie());
       prisma.rating.aggregate.mockResolvedValue({
         _avg: { plot: null, acting: null, visuals: null, music: null, overall: null },
         _count: 0,
       });
 
-      const result = await service.getRatingSummary(157336);
+      const result = await service.getRatingSummary(157336, MediaType.MOVIE);
 
       expect(result.count).toBe(0);
       expect(result.average).toBe(0);
@@ -441,7 +394,7 @@ describe('RatingsService', () => {
     });
 
     it('computes rounded per-criterion averages and an overall average', async () => {
-      prisma.movie.findUnique.mockResolvedValue(buildMovie());
+      movieCatalog.findMovie.mockResolvedValue(buildMovie());
       prisma.rating.aggregate.mockResolvedValue({
         _avg: {
           plot: 8.9,
@@ -453,7 +406,7 @@ describe('RatingsService', () => {
         _count: 42,
       });
 
-      const result = await service.getRatingSummary(157336);
+      const result = await service.getRatingSummary(157336, MediaType.MOVIE);
 
       expect(result.count).toBe(42);
       expect(result.criteria).toEqual({
@@ -464,6 +417,25 @@ describe('RatingsService', () => {
         overall: 8.6,
       });
       expect(result.average).toBe(8.8);
+    });
+
+    it('keeps MOVIE and TV summaries independent for the same tmdbId', async () => {
+      movieCatalog.findMovie.mockImplementation((_tmdbId, mediaType) =>
+        mediaType === MediaType.MOVIE ? buildMovie({ id: 'movie-a' }) : null,
+      );
+      prisma.rating.aggregate.mockResolvedValue({
+        _avg: { plot: 9, acting: 9, visuals: 9, music: 9, overall: 9 },
+        _count: 5,
+      });
+
+      const movieSummary = await service.getRatingSummary(
+        157336,
+        MediaType.MOVIE,
+      );
+      const tvSummary = await service.getRatingSummary(157336, MediaType.TV);
+
+      expect(movieSummary.count).toBe(5);
+      expect(tvSummary.count).toBe(0);
     });
   });
 });
