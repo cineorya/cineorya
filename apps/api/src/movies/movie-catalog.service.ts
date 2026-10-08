@@ -74,6 +74,8 @@ export class MovieCatalogService {
       backdropPath: details.backdropPath,
       releaseDate: details.firstAirDate ? new Date(details.firstAirDate) : null,
       mediaType: MediaType.TV,
+      genreIds: details.genres.map((genre) => genre.id),
+      voteAverage: details.rating,
     };
   }
 
@@ -91,6 +93,8 @@ export class MovieCatalogService {
       backdropPath: details.backdropPath,
       releaseDate: details.releaseDate ? new Date(details.releaseDate) : null,
       mediaType: MediaType.MOVIE,
+      genreIds: details.genres.map((genre) => genre.id),
+      voteAverage: details.rating,
     };
   }
 }

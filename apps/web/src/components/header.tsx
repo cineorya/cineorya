@@ -86,6 +86,7 @@ export function Header() {
     ? [
         ...baseNavItems,
         { href: '/watchlist', label: 'Watchlist' },
+        { href: '/recommendations', label: 'For You' },
         { href: '/friends', label: 'Friends' },
       ]
     : baseNavItems;

@@ -7,6 +7,7 @@ import { AuthModule } from './auth/auth.module';
 import { FriendsModule } from './friends/friends.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RatingsModule } from './ratings/ratings.module';
+import { RecommendationsModule } from './recommendations/recommendations.module';
 import { TmdbModule } from './tmdb/tmdb.module';
 import { UsersModule } from './users/users.module';
 import { WatchlistModule } from './watchlist/watchlist.module';
@@ -22,6 +23,7 @@ import { WatchlistModule } from './watchlist/watchlist.module';
     FriendsModule,
     ActivityModule,
     UsersModule,
+    RecommendationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

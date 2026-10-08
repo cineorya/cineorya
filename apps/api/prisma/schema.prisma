@@ -73,6 +73,13 @@ model Movie {
   backdropPath  String?
   releaseDate   DateTime?
   mediaType     MediaType @default(MOVIE)
+  // TMDB genre ids and community rating, captured once at first local
+  // creation (see MovieCatalogService) so the recommendation engine can
+  // score candidates without an extra TMDB call per title. Movies created
+  // before this field existed simply keep an empty array / null — content
+  // scoring treats that the same as "no genre signal for this title".
+  genreIds      Int[]     @default([])
+  voteAverage   Float?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

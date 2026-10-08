@@ -28,6 +28,8 @@ const tmdbMovieDetailsFixture: TmdbMovieDetails = {
   poster_path: '/poster.jpg',
   backdrop_path: '/backdrop.jpg',
   release_date: '2014-11-05',
+  genres: [{ id: 878, name: 'Science Fiction' }, { id: 18, name: 'Drama' }],
+  vote_average: 8.7,
 };
 
 const tmdbTvDetailsFixture: TmdbTvDetails = {
@@ -38,6 +40,8 @@ const tmdbTvDetailsFixture: TmdbTvDetails = {
   poster_path: '/bb.jpg',
   backdrop_path: '/bb-backdrop.jpg',
   first_air_date: '2008-01-20',
+  genres: [{ id: 18, name: 'Drama' }, { id: 80, name: 'Crime' }],
+  vote_average: 9.2,
 };
 
 describe('MovieCatalogService', () => {
@@ -91,6 +95,8 @@ describe('MovieCatalogService', () => {
         tmdbId: 157336,
         title: 'Interstellar',
         mediaType: MediaType.MOVIE,
+        genreIds: [878, 18],
+        voteAverage: 8.7,
       });
     });
 
@@ -110,6 +116,8 @@ describe('MovieCatalogService', () => {
         tmdbId: 1396,
         title: 'Breaking Bad',
         mediaType: MediaType.TV,
+        genreIds: [18, 80],
+        voteAverage: 9.2,
       });
     });
 

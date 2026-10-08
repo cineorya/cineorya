@@ -1,12 +1,68 @@
 'use client';
 
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { MovieRow, MovieRowSkeleton } from '@/components/movie-row';
 import { ErrorState } from '@/components/error-state';
 import { FriendsActivityFeed } from '@/components/feed/friends-activity-feed';
+import { RecommendationCard } from '@/components/recommendations/recommendation-card';
 import { Skeleton } from '@/components/ui/skeleton';
+
+const HOME_RECOMMENDATIONS_COUNT = 8;
+
+function RecommendationsSection() {
+  const { isAuthenticated } = useAuth();
+
+  const query = useQuery({
+    queryKey: ['recommendations', 'home'],
+    queryFn: () => api.getRecommendations({ limit: HOME_RECOMMENDATIONS_COUNT }),
+    enabled: isAuthenticated,
+  });
+
+  if (!isAuthenticated) {
+    return null;
+  }
+
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-xl font-semibold text-white">Recommended for You</h2>
+        <Link
+          href="/recommendations"
+          className="text-sm font-medium text-red-400 hover:text-red-300"
+        >
+          View all recommendations
+        </Link>
+      </div>
+
+      {query.isLoading && <MovieRowSkeleton />}
+
+      {query.isError && (
+        <ErrorState message="Failed to load recommendations." />
+      )}
+
+      {query.data && query.data.results.length === 0 && (
+        <p className="text-sm text-neutral-500">
+          Rate a few titles or add favorite genres to get recommendations.
+        </p>
+      )}
+
+      {query.data && query.data.results.length > 0 && (
+        <div className="flex gap-4 overflow-x-auto pb-2">
+          {query.data.results.map((item) => (
+            <RecommendationCard
+              key={`${item.mediaType}-${item.tmdbId}`}
+              item={item}
+              className="w-40 flex-shrink-0 sm:w-48"
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
 
 function FriendsActivitySection() {
   const { isAuthenticated } = useAuth();
@@ -82,6 +138,8 @@ export default function HomePage() {
           Discover, rate and track movies and TV shows — all in one place.
         </p>
       </section>
+
+      <RecommendationsSection />
 
       <FriendsActivitySection />
 

@@ -31,6 +31,7 @@ import {
   UserSearchResult,
 } from '@/types/friends';
 import { FeedItem } from '@/types/feed';
+import { PaginatedRecommendations } from '@/types/recommendations';
 import { getAccessToken, setAccessToken } from './auth';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
@@ -352,4 +353,12 @@ export const api = {
   // Activity feed (requires the current user — auto-authenticated)
   getFeed: (page = 1) =>
     authRequest<PaginatedResult<FeedItem>>(`/feed${buildQuery({ page })}`),
+
+  // Recommendations (requires the current user — auto-authenticated)
+  getRecommendations: (
+    params: { page?: number; mediaType?: 'MOVIE' | 'TV'; limit?: number } = {},
+  ) =>
+    authRequest<PaginatedRecommendations>(
+      `/recommendations${buildQuery(params)}`,
+    ),
 };
