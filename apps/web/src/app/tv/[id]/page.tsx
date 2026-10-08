@@ -9,6 +9,8 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { RatingPanel } from '@/components/rating/rating-panel';
+import { RatingSection } from '@/components/rating/rating-section';
 
 function getYear(date: string | null): string | null {
   if (!date) return null;
@@ -97,9 +99,14 @@ export default function TvDetailsPage() {
               {data.numberOfEpisodes} episodes
             </span>
             {data.rating > 0 && (
-              <span className="flex items-center gap-1 text-yellow-400">
-                <Star className="h-4 w-4 fill-current" />
-                {data.rating.toFixed(1)}
+              <span className="flex items-center gap-1.5">
+                <span className="text-xs uppercase tracking-wide text-neutral-500">
+                  TMDB Rating
+                </span>
+                <span className="flex items-center gap-1 text-yellow-400">
+                  <Star className="h-4 w-4 fill-current" />
+                  {data.rating.toFixed(1)}
+                </span>
                 <span className="text-neutral-500">
                   ({data.voteCount.toLocaleString()})
                 </span>
@@ -113,11 +120,8 @@ export default function TvDetailsPage() {
             ))}
           </div>
 
-          <div className="flex gap-3">
-            <Button variant="primary">
-              <Star className="h-4 w-4" />
-              Rate
-            </Button>
+          <div className="flex flex-wrap gap-3">
+            <RatingPanel tmdbId={data.tmdbId} mediaType="TV" />
             <Button variant="outline">
               <Plus className="h-4 w-4" />
               Add to Watchlist
@@ -180,6 +184,10 @@ export default function TvDetailsPage() {
           </div>
         </div>
       )}
+
+      <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+        <RatingSection tmdbId={data.tmdbId} mediaType="tv" />
+      </div>
     </div>
   );
 }

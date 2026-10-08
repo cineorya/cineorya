@@ -1,0 +1,99 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { Request } from 'express';
+import { AccessTokenPayload } from '../auth/types/jwt-payload.interface';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PaginationQueryDto } from '../tmdb/dto/pagination-query.dto';
+import { UpdateRatingDto } from './dto/update-rating.dto';
+import { UpsertRatingDto } from './dto/upsert-rating.dto';
+import { RatingsService } from './ratings.service';
+
+interface AuthenticatedRequest extends Request {
+  user: AccessTokenPayload;
+}
+
+@Controller()
+export class RatingsController {
+  constructor(private readonly ratingsService: RatingsService) {}
+
+  @UseGuards(JwtAuthGuard)
+  @Post('ratings')
+  rate(@Req() req: AuthenticatedRequest, @Body() dto: UpsertRatingDto) {
+    return this.ratingsService.upsertRating(req.user.sub, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('ratings/me')
+  getMyRatings(@Req() req: AuthenticatedRequest) {
+    return this.ratingsService.getMyRatings(req.user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('ratings/me/:tmdbId')
+  async getMyRatingForMovie(
+    @Req() req: AuthenticatedRequest,
+    @Param('tmdbId', ParseIntPipe) tmdbId: number,
+  ) {
+    const rating = await this.ratingsService.getMyRatingForMovie(
+      req.user.sub,
+      tmdbId,
+    );
+    return { rating };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('ratings/:id')
+  updateRating(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() dto: UpdateRatingDto,
+  ) {
+    return this.ratingsService.updateRating(req.user.sub, id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('ratings/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteRating(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.ratingsService.deleteRating(req.user.sub, id);
+  }
+
+  @Get('movies/:tmdbId/ratings')
+  getPublicMovieRatings(
+    @Param('tmdbId', ParseIntPipe) tmdbId: number,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.ratingsService.getPublicRatings(tmdbId, query.page ?? 1);
+  }
+
+  @Get('movies/:tmdbId/rating-summary')
+  getMovieRatingSummary(@Param('tmdbId', ParseIntPipe) tmdbId: number) {
+    return this.ratingsService.getRatingSummary(tmdbId);
+  }
+
+  @Get('tv/:tmdbId/ratings')
+  getPublicTvRatings(
+    @Param('tmdbId', ParseIntPipe) tmdbId: number,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.ratingsService.getPublicRatings(tmdbId, query.page ?? 1);
+  }
+
+  @Get('tv/:tmdbId/rating-summary')
+  getTvRatingSummary(@Param('tmdbId', ParseIntPipe) tmdbId: number) {
+    return this.ratingsService.getRatingSummary(tmdbId);
+  }
+}

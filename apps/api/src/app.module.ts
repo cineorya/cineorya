@@ -4,6 +4,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { RatingsModule } from './ratings/ratings.module';
 import { TmdbModule } from './tmdb/tmdb.module';
 
 @Module({
@@ -12,6 +13,7 @@ import { TmdbModule } from './tmdb/tmdb.module';
     PrismaModule,
     AuthModule,
     TmdbModule,
+    RatingsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

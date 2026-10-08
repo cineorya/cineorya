@@ -5,6 +5,13 @@ import {
   MovieCard,
   TvDetails,
 } from '@/types/catalog';
+import {
+  PublicRating,
+  Rating,
+  RatingInput,
+  RatingSummary,
+  RatingUpdateInput,
+} from '@/types/ratings';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
@@ -18,14 +25,30 @@ export class ApiError extends Error {
   }
 }
 
-async function apiFetch<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`);
+async function apiFetch<T>(
+  path: string,
+  options: RequestInit & { accessToken?: string } = {},
+): Promise<T> {
+  const { accessToken, headers, ...rest } = options;
+
+  const response = await fetch(`${API_URL}${path}`, {
+    ...rest,
+    headers: {
+      ...(rest.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...headers,
+    },
+  });
 
   if (!response.ok) {
     throw new ApiError(
       `Request to ${path} failed with status ${response.status}`,
       response.status,
     );
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return (await response.json()) as T;
@@ -77,4 +100,46 @@ export const api = {
     apiFetch<TvDetails>(`/tv/${tmdbId}`),
 
   getGenres: () => apiFetch<GenreList>('/genres'),
+
+  // Ratings & reviews
+  getRatingSummary: (mediaType: 'movie' | 'tv', tmdbId: number | string) =>
+    apiFetch<RatingSummary>(`/${mediaType === 'movie' ? 'movies' : 'tv'}/${tmdbId}/rating-summary`),
+
+  getPublicRatings: (
+    mediaType: 'movie' | 'tv',
+    tmdbId: number | string,
+    page = 1,
+  ) =>
+    apiFetch<PaginatedResult<PublicRating>>(
+      `/${mediaType === 'movie' ? 'movies' : 'tv'}/${tmdbId}/ratings${buildQuery({ page })}`,
+    ),
+
+  getMyRating: (tmdbId: number | string, accessToken: string) =>
+    apiFetch<{ rating: Rating | null }>(`/ratings/me/${tmdbId}`, {
+      accessToken,
+    }),
+
+  rate: (input: RatingInput, accessToken: string) =>
+    apiFetch<Rating>('/ratings', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      accessToken,
+    }),
+
+  updateRating: (
+    id: string,
+    input: RatingUpdateInput,
+    accessToken: string,
+  ) =>
+    apiFetch<Rating>(`/ratings/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+      accessToken,
+    }),
+
+  deleteRating: (id: string, accessToken: string) =>
+    apiFetch<void>(`/ratings/${id}`, {
+      method: 'DELETE',
+      accessToken,
+    }),
 };
