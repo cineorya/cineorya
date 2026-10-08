@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cineorya-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cineorya}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cineorya}
+      POSTGRES_DB: ${POSTGRES_DB:-cineorya}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - cineorya_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cineorya} -d ${POSTGRES_DB:-cineorya}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  cineorya_postgres_data:

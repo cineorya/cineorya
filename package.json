@@ -13,7 +13,12 @@
     "build:api": "pnpm --filter api run build",
     "lint": "pnpm --filter web run lint",
     "test": "pnpm --filter api run test",
-    "test:e2e": "pnpm --filter api run test:e2e"
+    "test:e2e": "pnpm --filter api run test:e2e",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter api exec prisma migrate dev",
+    "db:generate": "pnpm --filter api exec prisma generate",
+    "db:studio": "pnpm --filter api exec prisma studio"
   },
   "packageManager": "pnpm@12.10.1"
 }

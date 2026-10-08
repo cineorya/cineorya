@@ -35,10 +35,12 @@ Cineorya — веб-платформа для каталогизации, пои
 cineorya/
 ├── apps/
 │   ├── web/        # Next.js frontend (http://localhost:3000)
-│   └── api/         # NestJS backend (http://localhost:3001)
+│   └── api/        # NestJS backend (http://localhost:3001)
+│       └── prisma/ # Prisma schema и миграции
 ├── packages/
 │   └── shared/      # общие типы/утилиты для web и api
 ├── docs/
+├── docker-compose.yml   # локальный PostgreSQL 16
 ├── .gitignore
 ├── package.json
 ├── pnpm-workspace.yaml
@@ -51,11 +53,36 @@ cineorya/
 
 - Node.js 18+
 - pnpm 9+ (`corepack enable` или `npm install -g pnpm`)
+- Docker (для локального PostgreSQL)
 
 ### Установка зависимостей
 
 ```bash
 pnpm install
+```
+
+### База данных
+
+Скопируйте файлы окружения (если их ещё нет):
+
+```bash
+cp .env.example .env
+cp apps/api/.env.example apps/api/.env
+```
+
+Запустите локальный PostgreSQL и примените миграции:
+
+```bash
+pnpm db:up        # поднять PostgreSQL 16 в Docker
+pnpm db:migrate    # создать/применить Prisma-миграции
+pnpm db:generate   # сгенерировать Prisma Client
+```
+
+Другие команды для работы с БД:
+
+```bash
+pnpm db:down     # остановить PostgreSQL
+pnpm db:studio   # открыть Prisma Studio
 ```
 
 ### Запуск в режиме разработки
@@ -72,6 +99,8 @@ pnpm dev
 pnpm dev:web   # Next.js — http://localhost:3000
 pnpm dev:api   # NestJS  — http://localhost:3001
 ```
+
+Проверка подключения backend к БД: `GET http://localhost:3001/health`.
 
 ### Сборка
 
