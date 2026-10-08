@@ -1,0 +1,19 @@
+{
+  "name": "cineorya",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cineorya — platform for cataloging, rating and recommending movies and TV shows",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "pnpm --parallel --filter ./apps/* run dev",
+    "dev:web": "pnpm --filter web run dev",
+    "dev:api": "pnpm --filter api run start:dev",
+    "build": "pnpm --filter web run build && pnpm --filter api run build",
+    "build:web": "pnpm --filter web run build",
+    "build:api": "pnpm --filter api run build",
+    "lint": "pnpm --filter web run lint",
+    "test": "pnpm --filter api run test",
+    "test:e2e": "pnpm --filter api run test:e2e"
+  },
+  "packageManager": "pnpm@12.10.1"
+}

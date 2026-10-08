@@ -147,3 +147,15 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# IDE
+.idea
+.vscode
+
+# OS
+.DS_Store
+
+# pnpm workspace store
+node_modules/
+**/node_modules/
+
