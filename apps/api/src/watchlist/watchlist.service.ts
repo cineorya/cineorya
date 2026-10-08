@@ -4,7 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { MediaType, Movie, WatchStatus } from '@prisma/client';
+import { ActivityType, MediaType, Movie, Prisma, WatchStatus } from '@prisma/client';
+import { ActivityService } from '../activity/activity.service';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TmdbService } from '../tmdb/tmdb.service';
@@ -14,6 +15,13 @@ import { WatchlistQueryDto } from './dto/watchlist-query.dto';
 import { WatchlistItemResponse } from './types';
 
 const WATCHLIST_PAGE_SIZE = 20;
+const UNIQUE_CONSTRAINT_VIOLATION = 'P2002';
+
+const STATUS_ACTIVITY_TYPE: Record<WatchStatus, ActivityType> = {
+  [WatchStatus.PLANNED]: ActivityType.ADDED_TO_WATCHLIST,
+  [WatchStatus.WATCHING]: ActivityType.STARTED_WATCHING,
+  [WatchStatus.WATCHED]: ActivityType.WATCHED_TITLE,
+};
 
 @Injectable()
 export class WatchlistService {
@@ -21,6 +29,7 @@ export class WatchlistService {
     private readonly prisma: PrismaService,
     private readonly movieCatalog: MovieCatalogService,
     private readonly tmdb: TmdbService,
+    private readonly activity: ActivityService,
   ) {}
 
   async upsertItem(
@@ -39,19 +48,71 @@ export class WatchlistService {
       dto.currentEpisode,
     );
 
-    const item = await this.prisma.watchlistItem.upsert({
+    const existing = await this.prisma.watchlistItem.findUnique({
       where: { userId_movieId: { userId, movieId: movie.id } },
-      create: {
-        userId,
-        movieId: movie.id,
-        status: dto.status,
-        ...progress,
-      },
-      update: {
-        status: dto.status,
-        ...progress,
-      },
     });
+
+    // Only log an activity when the status actually changes — creating the
+    // item for the first time, or moving it to a new status. Re-saving the
+    // same status again must not spam the feed.
+    if (existing) {
+      const statusChanged = existing.status !== dto.status;
+      const updated = statusChanged
+        ? await this.prisma.$transaction(async (tx) => {
+            const item = await tx.watchlistItem.update({
+              where: { id: existing.id },
+              data: { status: dto.status, ...progress },
+            });
+            await this.activity.record(
+              {
+                userId,
+                movieId: movie.id,
+                type: STATUS_ACTIVITY_TYPE[dto.status],
+              },
+              tx,
+            );
+            return item;
+          })
+        : await this.prisma.watchlistItem.update({
+            where: { id: existing.id },
+            data: { status: dto.status, ...progress },
+          });
+
+      return this.toResponse(updated, movie);
+    }
+
+    let item;
+    try {
+      item = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.watchlistItem.create({
+          data: { userId, movieId: movie.id, status: dto.status, ...progress },
+        });
+        await this.activity.record(
+          {
+            userId,
+            movieId: movie.id,
+            type: STATUS_ACTIVITY_TYPE[dto.status],
+          },
+          tx,
+        );
+        return created;
+      });
+    } catch (error) {
+      // Two concurrent "first add" calls for the same movie can both pass
+      // the findUnique check above; whoever loses the race just updates the
+      // winner's row instead (no duplicate activity).
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === UNIQUE_CONSTRAINT_VIOLATION
+      ) {
+        item = await this.prisma.watchlistItem.update({
+          where: { userId_movieId: { userId, movieId: movie.id } },
+          data: { status: dto.status, ...progress },
+        });
+      } else {
+        throw error;
+      }
+    }
 
     return this.toResponse(item, movie);
   }
@@ -157,10 +218,29 @@ export class WatchlistService {
       data = { ...data, currentSeason: null, currentEpisode: null };
     }
 
-    const updated = await this.prisma.watchlistItem.update({
-      where: { id: itemId },
-      data,
-    });
+    const statusChanged =
+      data.status !== undefined && data.status !== existing.status;
+
+    const updated = statusChanged
+      ? await this.prisma.$transaction(async (tx) => {
+          const item = await tx.watchlistItem.update({
+            where: { id: itemId },
+            data,
+          });
+          await this.activity.record(
+            {
+              userId,
+              movieId: existing.movieId,
+              type: STATUS_ACTIVITY_TYPE[data.status!],
+            },
+            tx,
+          );
+          return item;
+        })
+      : await this.prisma.watchlistItem.update({
+          where: { id: itemId },
+          data,
+        });
 
     return this.toResponse(updated, existing.movie);
   }

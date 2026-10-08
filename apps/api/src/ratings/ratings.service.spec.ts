@@ -1,9 +1,10 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { validate } from 'class-validator';
-import { MediaType } from '@prisma/client';
+import { ActivityType, MediaType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
+import { ActivityService } from '../activity/activity.service';
 import { UpsertRatingDto } from './dto/upsert-rating.dto';
 import { RatingsService } from './ratings.service';
 
@@ -41,7 +42,7 @@ describe('RatingsService', () => {
   let service: RatingsService;
   let prisma: {
     rating: {
-      upsert: jest.Mock;
+      create: jest.Mock;
       findMany: jest.Mock;
       findUnique: jest.Mock;
       update: jest.Mock;
@@ -49,13 +50,15 @@ describe('RatingsService', () => {
       count: jest.Mock;
       aggregate: jest.Mock;
     };
+    $transaction: jest.Mock;
   };
   let movieCatalog: { findOrCreateMovie: jest.Mock; findMovie: jest.Mock };
+  let activity: { record: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
       rating: {
-        upsert: jest.fn(),
+        create: jest.fn(),
         findMany: jest.fn(),
         findUnique: jest.fn(),
         update: jest.fn(),
@@ -63,14 +66,21 @@ describe('RatingsService', () => {
         count: jest.fn(),
         aggregate: jest.fn(),
       },
+      // The transaction callback is invoked with the same mocked client, so
+      // `tx.rating.create(...)` inside it hits `prisma.rating.create` above.
+      $transaction: jest.fn((callback: (tx: unknown) => unknown) =>
+        callback(prisma),
+      ),
     };
     movieCatalog = { findOrCreateMovie: jest.fn(), findMovie: jest.fn() };
+    activity = { record: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RatingsService,
         { provide: PrismaService, useValue: prisma },
         { provide: MovieCatalogService, useValue: movieCatalog },
+        { provide: ActivityService, useValue: activity },
       ],
     }).compile();
 
@@ -80,7 +90,8 @@ describe('RatingsService', () => {
   describe('upsertRating', () => {
     it('delegates Movie lookup/creation to MovieCatalogService with the right (tmdbId, mediaType)', async () => {
       movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
-      prisma.rating.upsert.mockResolvedValue(buildRating());
+      prisma.rating.findUnique.mockResolvedValue(null);
+      prisma.rating.create.mockResolvedValue(buildRating());
 
       await service.upsertRating('user-1', {
         tmdbId: 157336,
@@ -99,9 +110,43 @@ describe('RatingsService', () => {
       );
     });
 
-    it('upserts on the unique (userId, movieId) pair so re-rating updates instead of duplicating', async () => {
+    it('creates a new rating and records a RATED_TITLE activity when none existed', async () => {
       movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
-      prisma.rating.upsert.mockResolvedValue(buildRating({ plot: 7 }));
+      prisma.rating.findUnique.mockResolvedValue(null);
+      prisma.rating.create.mockResolvedValue(buildRating());
+
+      await service.upsertRating('user-1', {
+        tmdbId: 157336,
+        mediaType: MediaType.MOVIE,
+        plot: 10,
+        acting: 9,
+        visuals: 10,
+        music: 10,
+        overall: 10,
+      });
+
+      expect(prisma.rating.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: 'user-1',
+          movieId: 'movie-1',
+          overall: 10,
+        }),
+      });
+      expect(activity.record).toHaveBeenCalledWith(
+        {
+          userId: 'user-1',
+          movieId: 'movie-1',
+          type: ActivityType.RATED_TITLE,
+          ratingValue: 10,
+        },
+        prisma,
+      );
+    });
+
+    it('updates an existing rating instead of duplicating, and does not record a new activity', async () => {
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
+      prisma.rating.findUnique.mockResolvedValue(buildRating({ plot: 5 }));
+      prisma.rating.update.mockResolvedValue(buildRating({ plot: 7 }));
 
       await service.upsertRating('user-1', {
         tmdbId: 157336,
@@ -113,16 +158,17 @@ describe('RatingsService', () => {
         overall: 7,
       });
 
-      expect(prisma.rating.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { userId_movieId: { userId: 'user-1', movieId: 'movie-1' } },
-        }),
+      expect(prisma.rating.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'rating-1' } }),
       );
+      expect(prisma.rating.create).not.toHaveBeenCalled();
+      expect(activity.record).not.toHaveBeenCalled();
     });
 
     it('returns a normalized response without leaking internal fields', async () => {
       movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
-      prisma.rating.upsert.mockResolvedValue(buildRating());
+      prisma.rating.findUnique.mockResolvedValue(null);
+      prisma.rating.create.mockResolvedValue(buildRating());
 
       const result = await service.upsertRating('user-1', {
         tmdbId: 157336,

@@ -3,7 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { MediaType, Prisma, Role } from '@prisma/client';
+import { ActivityType, MediaType, Prisma, Role } from '@prisma/client';
+import { ActivityService } from '../activity/activity.service';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AddFavoriteDto } from './dto/add-favorite.dto';
@@ -12,11 +13,13 @@ import {
   FavoriteMovieCard,
   MyProfileResponse,
   PublicProfileResponse,
+  UserSearchResult,
 } from './types';
 
 const FAVORITES_PAGE_SIZE = 20;
 const PROFILE_FAVORITES_PREVIEW = 12;
 const RECENT_LIMIT = 5;
+const USER_SEARCH_LIMIT = 20;
 const UNIQUE_CONSTRAINT_VIOLATION = 'P2002';
 
 @Injectable()
@@ -24,7 +27,25 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly movieCatalog: MovieCatalogService,
+    private readonly activity: ActivityService,
   ) {}
+
+  async searchUsers(
+    currentUserId: string,
+    query: string,
+  ): Promise<UserSearchResult[]> {
+    const users = await this.prisma.user.findMany({
+      where: {
+        username: { contains: query, mode: 'insensitive' },
+        id: { not: currentUserId },
+      },
+      select: { username: true, avatarUrl: true, favoriteGenreIds: true },
+      take: USER_SEARCH_LIMIT,
+      orderBy: { username: 'asc' },
+    });
+
+    return users;
+  }
 
   async getMyProfile(userId: string): Promise<MyProfileResponse> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
@@ -218,8 +239,14 @@ export class UsersService {
     }
 
     try {
-      await this.prisma.favoriteMovie.create({
-        data: { userId, movieId: movie.id },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.favoriteMovie.create({
+          data: { userId, movieId: movie.id },
+        });
+        await this.activity.record(
+          { userId, movieId: movie.id, type: ActivityType.FAVORITED_TITLE },
+          tx,
+        );
       });
     } catch (error) {
       // Two concurrent "add favorite" calls for a title the user never

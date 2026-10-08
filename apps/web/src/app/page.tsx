@@ -2,8 +2,61 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 import { MovieRow, MovieRowSkeleton } from '@/components/movie-row';
 import { ErrorState } from '@/components/error-state';
+import { FriendsActivityFeed } from '@/components/feed/friends-activity-feed';
+import { Skeleton } from '@/components/ui/skeleton';
+
+function FriendsActivitySection() {
+  const { isAuthenticated } = useAuth();
+
+  const friendsQuery = useQuery({
+    queryKey: ['friends'],
+    queryFn: api.getFriends,
+    enabled: isAuthenticated,
+  });
+  const feedQuery = useQuery({
+    queryKey: ['feed'],
+    queryFn: () => api.getFeed(),
+    enabled: isAuthenticated,
+  });
+
+  if (!isAuthenticated) {
+    return null;
+  }
+
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="text-xl font-semibold text-white">Friends Activity</h2>
+
+      {(friendsQuery.isLoading || feedQuery.isLoading) && (
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
+      )}
+
+      {feedQuery.isError && (
+        <ErrorState message="Failed to load friends activity." />
+      )}
+
+      {friendsQuery.data && feedQuery.data && (
+        <>
+          {friendsQuery.data.length === 0 ? (
+            <p className="text-sm text-neutral-500">
+              Add friends to see their activity here.
+            </p>
+          ) : feedQuery.data.results.length === 0 ? (
+            <p className="text-sm text-neutral-500">No activity yet.</p>
+          ) : (
+            <FriendsActivityFeed items={feedQuery.data.results} />
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
 export default function HomePage() {
   const trending = useQuery({
@@ -29,6 +82,8 @@ export default function HomePage() {
           Discover, rate and track movies and TV shows — all in one place.
         </p>
       </section>
+
+      <FriendsActivitySection />
 
       {trending.isLoading && <MovieRowSkeleton />}
       {trending.isError && <ErrorState message="Failed to load trending titles." />}

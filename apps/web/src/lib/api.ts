@@ -24,6 +24,13 @@ import {
   PublicProfile,
   UpdateProfileInput,
 } from '@/types/profile';
+import {
+  Friend,
+  FriendRequest,
+  FriendshipStatusValue,
+  UserSearchResult,
+} from '@/types/friends';
+import { FeedItem } from '@/types/feed';
 import { getAccessToken, setAccessToken } from './auth';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
@@ -308,4 +315,41 @@ export const api = {
       `/users/me/favorites/${tmdbId}${buildQuery({ mediaType })}`,
       { method: 'DELETE' },
     ),
+
+  // Users search (requires the current user — auto-authenticated)
+  searchUsers: (query: string) =>
+    authRequest<UserSearchResult[]>(`/users/search${buildQuery({ query })}`),
+
+  // Friends (require the current user — auto-authenticated)
+  sendFriendRequest: (username: string) =>
+    authRequest<{ id: string; status: string }>('/friends/requests', {
+      method: 'POST',
+      body: JSON.stringify({ username }),
+    }),
+
+  getFriends: () => authRequest<Friend[]>('/friends'),
+
+  getIncomingFriendRequests: () =>
+    authRequest<FriendRequest[]>('/friends/requests/incoming'),
+
+  getOutgoingFriendRequests: () =>
+    authRequest<FriendRequest[]>('/friends/requests/outgoing'),
+
+  acceptFriendRequest: (id: string) =>
+    authRequest<void>(`/friends/requests/${id}/accept`, { method: 'PATCH' }),
+
+  rejectFriendRequest: (id: string) =>
+    authRequest<void>(`/friends/requests/${id}/reject`, { method: 'PATCH' }),
+
+  removeFriendship: (id: string) =>
+    authRequest<void>(`/friends/${id}`, { method: 'DELETE' }),
+
+  getFriendshipStatus: (username: string) =>
+    authRequest<{ status: FriendshipStatusValue }>(
+      `/users/${encodeURIComponent(username)}/friendship-status`,
+    ),
+
+  // Activity feed (requires the current user — auto-authenticated)
+  getFeed: (page = 1) =>
+    authRequest<PaginatedResult<FeedItem>>(`/feed${buildQuery({ page })}`),
 };

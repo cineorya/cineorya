@@ -46,6 +46,12 @@ export interface RecentlyWatchedEntry {
   updatedAt: Date;
 }
 
+export interface UserSearchResult {
+  username: string;
+  avatarUrl: string | null;
+  favoriteGenreIds: number[];
+}
+
 export interface PublicProfileResponse {
   user: {
     username: string;

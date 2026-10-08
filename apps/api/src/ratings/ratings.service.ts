@@ -3,7 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { MediaType, Movie } from '@prisma/client';
+import { ActivityType, MediaType, Movie, Prisma } from '@prisma/client';
+import { ActivityService } from '../activity/activity.service';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateRatingDto } from './dto/update-rating.dto';
@@ -12,12 +13,14 @@ import { PublicRatingResponse, RatingResponse, RatingSummary } from './types';
 
 const RATINGS_PAGE_SIZE = 20;
 const CRITERIA_KEYS = ['plot', 'acting', 'visuals', 'music', 'overall'] as const;
+const UNIQUE_CONSTRAINT_VIOLATION = 'P2002';
 
 @Injectable()
 export class RatingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly movieCatalog: MovieCatalogService,
+    private readonly activity: ActivityService,
   ) {}
 
   async upsertRating(
@@ -29,27 +32,62 @@ export class RatingsService {
       dto.mediaType,
     );
 
-    const rating = await this.prisma.rating.upsert({
+    const data = {
+      plot: dto.plot,
+      acting: dto.acting,
+      visuals: dto.visuals,
+      music: dto.music,
+      overall: dto.overall,
+      review: dto.review ?? null,
+    };
+
+    const existing = await this.prisma.rating.findUnique({
       where: { userId_movieId: { userId, movieId: movie.id } },
-      create: {
-        userId,
-        movieId: movie.id,
-        plot: dto.plot,
-        acting: dto.acting,
-        visuals: dto.visuals,
-        music: dto.music,
-        overall: dto.overall,
-        review: dto.review,
-      },
-      update: {
-        plot: dto.plot,
-        acting: dto.acting,
-        visuals: dto.visuals,
-        music: dto.music,
-        overall: dto.overall,
-        review: dto.review ?? null,
-      },
     });
+
+    // Only a brand-new rating is a feed-worthy activity — editing an
+    // existing one must not spam the feed.
+    if (existing) {
+      const updated = await this.prisma.rating.update({
+        where: { id: existing.id },
+        data,
+      });
+      return this.toRatingResponse(updated, movie);
+    }
+
+    let rating;
+    try {
+      rating = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.rating.create({
+          data: { userId, movieId: movie.id, ...data },
+        });
+        await this.activity.record(
+          {
+            userId,
+            movieId: movie.id,
+            type: ActivityType.RATED_TITLE,
+            ratingValue: dto.overall,
+          },
+          tx,
+        );
+        return created;
+      });
+    } catch (error) {
+      // Two concurrent "first rating" calls for the same movie can both
+      // pass the findUnique check above; whoever loses the race just
+      // updates the winner's row instead (no duplicate activity).
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === UNIQUE_CONSTRAINT_VIOLATION
+      ) {
+        rating = await this.prisma.rating.update({
+          where: { userId_movieId: { userId, movieId: movie.id } },
+          data,
+        });
+      } else {
+        throw error;
+      }
+    }
 
     return this.toRatingResponse(rating, movie);
   }

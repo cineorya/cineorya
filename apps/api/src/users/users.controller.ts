@@ -17,8 +17,10 @@ import { Request } from 'express';
 import { AccessTokenPayload } from '../auth/types/jwt-payload.interface';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { MediaTypeQueryDto } from '../common/dto/media-type-query.dto';
+import { FriendsService } from '../friends/friends.service';
 import { PaginationQueryDto } from '../tmdb/dto/pagination-query.dto';
 import { AddFavoriteDto } from './dto/add-favorite.dto';
+import { SearchUsersQueryDto } from './dto/search-users-query.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UsersService } from './users.service';
 
@@ -28,10 +30,14 @@ interface AuthenticatedRequest extends Request {
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly friendsService: FriendsService,
+  ) {}
 
-  // Static "me" routes are declared before the dynamic ":username" routes
-  // below so they aren't swallowed by the param route (same path depth).
+  // Static routes ("me", "search") are declared before the dynamic
+  // ":username" routes below so they aren't swallowed by the param route
+  // (same path depth, same GET method).
   @UseGuards(JwtAuthGuard)
   @Get('me')
   getMyProfile(@Req() req: AuthenticatedRequest) {
@@ -86,6 +92,15 @@ export class UsersController {
     );
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Get('search')
+  searchUsers(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: SearchUsersQueryDto,
+  ) {
+    return this.usersService.searchUsers(req.user.sub, query.query);
+  }
+
   @Get(':username')
   getPublicProfile(@Param('username') username: string) {
     return this.usersService.getPublicProfile(username);
@@ -97,5 +112,18 @@ export class UsersController {
     @Query() query: PaginationQueryDto,
   ) {
     return this.usersService.getFavorites(username, query.page ?? 1);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get(':username/friendship-status')
+  async getFriendshipStatus(
+    @Req() req: AuthenticatedRequest,
+    @Param('username') username: string,
+  ) {
+    const status = await this.friendsService.getFriendshipStatus(
+      req.user.sub,
+      username,
+    );
+    return { status };
   }
 }

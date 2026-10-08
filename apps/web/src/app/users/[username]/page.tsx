@@ -3,12 +3,15 @@
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 import { ProfileView } from '@/components/profile/profile-view';
+import { FriendActionButton } from '@/components/friends/friend-action-button';
 import { ErrorState } from '@/components/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export default function PublicProfilePage() {
   const params = useParams<{ username: string }>();
+  const { user: currentUser, isAuthenticated } = useAuth();
 
   const profileQuery = useQuery({
     queryKey: ['public-profile', params.username],
@@ -43,6 +46,8 @@ export default function PublicProfilePage() {
   const { data } = profileQuery;
   if (!data) return null;
 
+  const isOwnProfile = currentUser?.username === data.user.username;
+
   return (
     <ProfileView
       username={data.user.username}
@@ -53,6 +58,11 @@ export default function PublicProfilePage() {
       favoriteMovies={data.favoriteMovies}
       recentRatings={data.recentRatings}
       recentlyWatched={data.recentlyWatched}
+      headerActions={
+        isAuthenticated && !isOwnProfile ? (
+          <FriendActionButton username={data.user.username} />
+        ) : undefined
+      }
     />
   );
 }

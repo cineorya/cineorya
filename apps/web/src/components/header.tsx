@@ -83,7 +83,11 @@ export function Header() {
   const { isAuthenticated } = useAuth();
 
   const navItems = isAuthenticated
-    ? [...baseNavItems, { href: '/watchlist', label: 'Watchlist' }]
+    ? [
+        ...baseNavItems,
+        { href: '/watchlist', label: 'Watchlist' },
+        { href: '/friends', label: 'Friends' },
+      ]
     : baseNavItems;
 
   return (

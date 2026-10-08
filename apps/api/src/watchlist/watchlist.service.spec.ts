@@ -4,10 +4,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { MediaType, WatchStatus } from '@prisma/client';
+import { ActivityType, MediaType, WatchStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { TmdbService } from '../tmdb/tmdb.service';
+import { ActivityService } from '../activity/activity.service';
 import { WatchlistService } from './watchlist.service';
 
 const buildMovie = (overrides: Partial<Record<string, unknown>> = {}) => ({
@@ -50,30 +51,36 @@ describe('WatchlistService', () => {
   let service: WatchlistService;
   let prisma: {
     watchlistItem: {
-      upsert: jest.Mock;
+      create: jest.Mock;
       findMany: jest.Mock;
       findUnique: jest.Mock;
       update: jest.Mock;
       delete: jest.Mock;
       count: jest.Mock;
     };
+    $transaction: jest.Mock;
   };
   let movieCatalog: { findOrCreateMovie: jest.Mock; findMovie: jest.Mock };
   let tmdb: { getTvSeasonDetails: jest.Mock };
+  let activity: { record: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
       watchlistItem: {
-        upsert: jest.fn(),
+        create: jest.fn(),
         findMany: jest.fn(),
         findUnique: jest.fn(),
         update: jest.fn(),
         delete: jest.fn(),
         count: jest.fn(),
       },
+      $transaction: jest.fn((callback: (tx: unknown) => unknown) =>
+        callback(prisma),
+      ),
     };
     movieCatalog = { findOrCreateMovie: jest.fn(), findMovie: jest.fn() };
     tmdb = { getTvSeasonDetails: jest.fn() };
+    activity = { record: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -81,6 +88,7 @@ describe('WatchlistService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: MovieCatalogService, useValue: movieCatalog },
         { provide: TmdbService, useValue: tmdb },
+        { provide: ActivityService, useValue: activity },
       ],
     }).compile();
 
@@ -90,7 +98,8 @@ describe('WatchlistService', () => {
   describe('upsertItem — MOVIE', () => {
     it('creates/looks up the Movie via MovieCatalogService and stores no season/episode', async () => {
       movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
-      prisma.watchlistItem.upsert.mockResolvedValue(buildItem());
+      prisma.watchlistItem.findUnique.mockResolvedValue(null);
+      prisma.watchlistItem.create.mockResolvedValue(buildItem());
 
       const result = await service.upsertItem('user-1', {
         tmdbId: 157336,
@@ -102,9 +111,9 @@ describe('WatchlistService', () => {
         157336,
         MediaType.MOVIE,
       );
-      expect(prisma.watchlistItem.upsert).toHaveBeenCalledWith(
+      expect(prisma.watchlistItem.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          create: expect.objectContaining({
+          data: expect.objectContaining({
             currentSeason: null,
             currentEpisode: null,
           }),
@@ -114,9 +123,31 @@ describe('WatchlistService', () => {
       expect(result.currentEpisode).toBeNull();
     });
 
-    it('upserts on (userId, movieId) so adding twice updates rather than duplicating', async () => {
+    it('records an ADDED_TO_WATCHLIST activity when first created with PLANNED', async () => {
       movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
-      prisma.watchlistItem.upsert.mockResolvedValue(
+      prisma.watchlistItem.findUnique.mockResolvedValue(null);
+      prisma.watchlistItem.create.mockResolvedValue(buildItem());
+
+      await service.upsertItem('user-1', {
+        tmdbId: 157336,
+        mediaType: MediaType.MOVIE,
+        status: WatchStatus.PLANNED,
+      });
+
+      expect(activity.record).toHaveBeenCalledWith(
+        {
+          userId: 'user-1',
+          movieId: 'movie-1',
+          type: ActivityType.ADDED_TO_WATCHLIST,
+        },
+        prisma,
+      );
+    });
+
+    it('records a WATCHED_TITLE activity when first created directly as WATCHED', async () => {
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
+      prisma.watchlistItem.findUnique.mockResolvedValue(null);
+      prisma.watchlistItem.create.mockResolvedValue(
         buildItem({ status: WatchStatus.WATCHED }),
       );
 
@@ -126,11 +157,53 @@ describe('WatchlistService', () => {
         status: WatchStatus.WATCHED,
       });
 
-      expect(prisma.watchlistItem.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { userId_movieId: { userId: 'user-1', movieId: 'movie-1' } },
-        }),
+      expect(activity.record).toHaveBeenCalledWith(
+        expect.objectContaining({ type: ActivityType.WATCHED_TITLE }),
+        prisma,
       );
+    });
+
+    it('updates rather than duplicating when the item already exists, and records a new activity on status change', async () => {
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
+      prisma.watchlistItem.findUnique.mockResolvedValue(
+        buildItem({ status: WatchStatus.PLANNED }),
+      );
+      prisma.watchlistItem.update.mockResolvedValue(
+        buildItem({ status: WatchStatus.WATCHED }),
+      );
+
+      await service.upsertItem('user-1', {
+        tmdbId: 157336,
+        mediaType: MediaType.MOVIE,
+        status: WatchStatus.WATCHED,
+      });
+
+      expect(prisma.watchlistItem.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'item-1' } }),
+      );
+      expect(prisma.watchlistItem.create).not.toHaveBeenCalled();
+      expect(activity.record).toHaveBeenCalledWith(
+        expect.objectContaining({ type: ActivityType.WATCHED_TITLE }),
+        prisma,
+      );
+    });
+
+    it('does not record a duplicate activity when saving the same status again', async () => {
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
+      prisma.watchlistItem.findUnique.mockResolvedValue(
+        buildItem({ status: WatchStatus.PLANNED }),
+      );
+      prisma.watchlistItem.update.mockResolvedValue(
+        buildItem({ status: WatchStatus.PLANNED }),
+      );
+
+      await service.upsertItem('user-1', {
+        tmdbId: 157336,
+        mediaType: MediaType.MOVIE,
+        status: WatchStatus.PLANNED,
+      });
+
+      expect(activity.record).not.toHaveBeenCalled();
     });
   });
 
@@ -142,7 +215,8 @@ describe('WatchlistService', () => {
         season_number: 2,
         episodes: Array.from({ length: 10 }, (_, i) => ({ episode_number: i + 1 })),
       });
-      prisma.watchlistItem.upsert.mockResolvedValue(
+      prisma.watchlistItem.findUnique.mockResolvedValue(null);
+      prisma.watchlistItem.create.mockResolvedValue(
         buildItem({
           movieId: 'movie-tv-1',
           status: WatchStatus.WATCHING,
@@ -288,6 +362,45 @@ describe('WatchlistService', () => {
       });
 
       expect(result.status).toBe(WatchStatus.WATCHED);
+    });
+
+    it('records a STARTED_WATCHING activity when the status changes to WATCHING', async () => {
+      prisma.watchlistItem.findUnique.mockResolvedValue({
+        ...buildItem({ status: WatchStatus.PLANNED }),
+        movie: buildMovie(),
+      });
+      prisma.watchlistItem.update.mockResolvedValue(
+        buildItem({ status: WatchStatus.WATCHING }),
+      );
+
+      await service.updateItem('user-1', 'item-1', {
+        status: WatchStatus.WATCHING,
+      });
+
+      expect(activity.record).toHaveBeenCalledWith(
+        {
+          userId: 'user-1',
+          movieId: 'movie-1',
+          type: ActivityType.STARTED_WATCHING,
+        },
+        prisma,
+      );
+    });
+
+    it('does not record an activity when the status is unchanged', async () => {
+      prisma.watchlistItem.findUnique.mockResolvedValue({
+        ...buildItem({ status: WatchStatus.WATCHING }),
+        movie: buildMovie(),
+      });
+      prisma.watchlistItem.update.mockResolvedValue(
+        buildItem({ status: WatchStatus.WATCHING, currentSeason: 1 }),
+      );
+
+      await service.updateItem('user-1', 'item-1', {
+        status: WatchStatus.WATCHING,
+      });
+
+      expect(activity.record).not.toHaveBeenCalled();
     });
 
     it('updates TV progress after validating against TMDB', async () => {

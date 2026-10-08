@@ -1,8 +1,9 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { MediaType, Role } from '@prisma/client';
+import { ActivityType, MediaType, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
+import { ActivityService } from '../activity/activity.service';
 import { UsersService } from './users.service';
 
 const buildUser = (overrides: Partial<Record<string, unknown>> = {}) => ({
@@ -37,7 +38,7 @@ const buildMovie = (overrides: Partial<Record<string, unknown>> = {}) => ({
 describe('UsersService', () => {
   let service: UsersService;
   let prisma: {
-    user: { findUnique: jest.Mock; update: jest.Mock };
+    user: { findUnique: jest.Mock; update: jest.Mock; findMany: jest.Mock };
     rating: { count: jest.Mock; aggregate: jest.Mock; findMany: jest.Mock };
     watchlistItem: { count: jest.Mock; findMany: jest.Mock };
     favoriteMovie: {
@@ -47,12 +48,14 @@ describe('UsersService', () => {
       create: jest.Mock;
       delete: jest.Mock;
     };
+    $transaction: jest.Mock;
   };
   let movieCatalog: { findOrCreateMovie: jest.Mock; findMovie: jest.Mock };
+  let activity: { record: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
-      user: { findUnique: jest.fn(), update: jest.fn() },
+      user: { findUnique: jest.fn(), update: jest.fn(), findMany: jest.fn() },
       rating: { count: jest.fn(), aggregate: jest.fn(), findMany: jest.fn() },
       watchlistItem: { count: jest.fn(), findMany: jest.fn() },
       favoriteMovie: {
@@ -62,18 +65,54 @@ describe('UsersService', () => {
         create: jest.fn(),
         delete: jest.fn(),
       },
+      $transaction: jest.fn((callback: (tx: unknown) => unknown) =>
+        callback(prisma),
+      ),
     };
     movieCatalog = { findOrCreateMovie: jest.fn(), findMovie: jest.fn() };
+    activity = { record: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
         { provide: PrismaService, useValue: prisma },
         { provide: MovieCatalogService, useValue: movieCatalog },
+        { provide: ActivityService, useValue: activity },
       ],
     }).compile();
 
     service = module.get(UsersService);
+  });
+
+  describe('searchUsers', () => {
+    it('excludes the current user from the results', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+
+      await service.searchUsers('user-1', 'jan');
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ id: { not: 'user-1' } }),
+        }),
+      );
+    });
+
+    it('never returns email or password fields', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        { username: 'jane', avatarUrl: null, favoriteGenreIds: [878] },
+      ]);
+
+      const result = await service.searchUsers('user-1', 'jan');
+
+      expect(result[0]).not.toHaveProperty('email');
+      expect(result[0]).not.toHaveProperty('passwordHash');
+      expect(result[0]).not.toHaveProperty('refreshTokenHash');
+      expect(result[0]).toEqual({
+        username: 'jane',
+        avatarUrl: null,
+        favoriteGenreIds: [878],
+      });
+    });
   });
 
   describe('getMyProfile', () => {
@@ -328,6 +367,10 @@ describe('UsersService', () => {
         data: { userId: 'user-1', movieId: 'movie-1' },
       });
       expect(result).toMatchObject({ tmdbId: 157336 });
+      expect(activity.record).toHaveBeenCalledWith(
+        { userId: 'user-1', movieId: 'movie-1', type: ActivityType.FAVORITED_TITLE },
+        prisma,
+      );
     });
 
     it('does not create a duplicate when the favorite already exists', async () => {
