@@ -34,11 +34,13 @@ model User {
   refreshTokenHash String?
   avatarUrl        String?
   role             Role     @default(USER)
+  favoriteGenreIds Int[]    @default([])
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
   ratings        Rating[]
   watchlistItems WatchlistItem[]
+  favoriteMovies FavoriteMovie[]
 
   @@map("users")
 }
@@ -58,6 +60,7 @@ model Movie {
 
   ratings        Rating[]
   watchlistItems WatchlistItem[]
+  favoritedBy    FavoriteMovie[]
 
   @@unique([tmdbId, mediaType])
   @@map("movies")
@@ -98,4 +101,17 @@ model WatchlistItem {
 
   @@unique([userId, movieId])
   @@map("watchlist_items")
+}
+
+model FavoriteMovie {
+  id        String   @id @default(uuid())
+  userId    String
+  movieId   String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@map("favorite_movies")
 }

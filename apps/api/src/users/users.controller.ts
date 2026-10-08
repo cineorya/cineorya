@@ -1,0 +1,101 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { Request } from 'express';
+import { AccessTokenPayload } from '../auth/types/jwt-payload.interface';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { MediaTypeQueryDto } from '../common/dto/media-type-query.dto';
+import { PaginationQueryDto } from '../tmdb/dto/pagination-query.dto';
+import { AddFavoriteDto } from './dto/add-favorite.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UsersService } from './users.service';
+
+interface AuthenticatedRequest extends Request {
+  user: AccessTokenPayload;
+}
+
+@Controller('users')
+export class UsersController {
+  constructor(private readonly usersService: UsersService) {}
+
+  // Static "me" routes are declared before the dynamic ":username" routes
+  // below so they aren't swallowed by the param route (same path depth).
+  @UseGuards(JwtAuthGuard)
+  @Get('me')
+  getMyProfile(@Req() req: AuthenticatedRequest) {
+    return this.usersService.getMyProfile(req.user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('me')
+  updateMyProfile(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: UpdateProfileDto,
+  ) {
+    return this.usersService.updateProfile(req.user.sub, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me/favorites/:tmdbId')
+  async getMyFavorite(
+    @Req() req: AuthenticatedRequest,
+    @Param('tmdbId', ParseIntPipe) tmdbId: number,
+    @Query() query: MediaTypeQueryDto,
+  ) {
+    const favorite = await this.usersService.getMyFavorite(
+      req.user.sub,
+      tmdbId,
+      query.mediaType,
+    );
+    return { favorite };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('me/favorites')
+  addFavorite(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: AddFavoriteDto,
+  ) {
+    return this.usersService.addFavorite(req.user.sub, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('me/favorites/:tmdbId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeFavorite(
+    @Req() req: AuthenticatedRequest,
+    @Param('tmdbId', ParseIntPipe) tmdbId: number,
+    @Query() query: MediaTypeQueryDto,
+  ) {
+    return this.usersService.removeFavorite(
+      req.user.sub,
+      tmdbId,
+      query.mediaType,
+    );
+  }
+
+  @Get(':username')
+  getPublicProfile(@Param('username') username: string) {
+    return this.usersService.getPublicProfile(username);
+  }
+
+  @Get(':username/favorites')
+  getFavorites(
+    @Param('username') username: string,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.usersService.getFavorites(username, query.page ?? 1);
+  }
+}

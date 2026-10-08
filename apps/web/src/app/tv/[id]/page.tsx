@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { RatingPanel } from '@/components/rating/rating-panel';
 import { WatchlistPanel } from '@/components/watchlist/watchlist-panel';
+import { FavoriteButton } from '@/components/favorite/favorite-button';
 import { RatingSection } from '@/components/rating/rating-section';
 
 function getYear(date: string | null): string | null {
@@ -124,6 +125,7 @@ export default function TvDetailsPage() {
           <div className="flex flex-wrap gap-3">
             <RatingPanel tmdbId={data.tmdbId} mediaType="TV" />
             <WatchlistPanel tmdbId={data.tmdbId} mediaType="TV" />
+            <FavoriteButton tmdbId={data.tmdbId} mediaType="TV" />
             {data.trailerUrl && (
               <a
                 href={data.trailerUrl}

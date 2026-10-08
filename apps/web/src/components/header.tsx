@@ -46,7 +46,10 @@ function AuthArea() {
 
   return (
     <div className="flex items-center gap-3">
-      <div className="hidden items-center gap-2 sm:flex">
+      <Link
+        href="/profile"
+        className="hidden items-center gap-2 sm:flex"
+      >
         <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-neutral-800">
           {user.avatarUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -59,10 +62,10 @@ function AuthArea() {
             <UserIcon className="h-4 w-4 text-neutral-500" />
           )}
         </div>
-        <span className="text-sm font-medium text-neutral-200">
+        <span className="text-sm font-medium text-neutral-200 hover:text-white">
           {user.username}
         </span>
-      </div>
+      </Link>
       <button
         type="button"
         onClick={handleLogout}

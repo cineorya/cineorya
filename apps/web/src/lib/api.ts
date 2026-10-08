@@ -18,6 +18,12 @@ import {
   WatchlistUpdateInput,
   WatchlistUpsertInput,
 } from '@/types/watchlist';
+import {
+  FavoriteMovieCard,
+  MyProfile,
+  PublicProfile,
+  UpdateProfileInput,
+} from '@/types/profile';
 import { getAccessToken, setAccessToken } from './auth';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
@@ -267,4 +273,39 @@ export const api = {
 
   removeFromWatchlist: (id: string) =>
     authRequest<void>(`/watchlist/${id}`, { method: 'DELETE' }),
+
+  // Profile (own — require the current user) & public profile.
+  getMyProfile: () => authRequest<MyProfile>('/users/me'),
+
+  updateProfile: (input: UpdateProfileInput) =>
+    authRequest<MyProfile>('/users/me', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+
+  getPublicProfile: (username: string) =>
+    request<PublicProfile>(`/users/${encodeURIComponent(username)}`),
+
+  getPublicFavorites: (username: string, page = 1) =>
+    request<PaginatedResult<FavoriteMovieCard>>(
+      `/users/${encodeURIComponent(username)}/favorites${buildQuery({ page })}`,
+    ),
+
+  // Favorites (require the current user — auto-authenticated)
+  getMyFavorite: (tmdbId: number | string, mediaType: 'MOVIE' | 'TV') =>
+    authRequest<{ favorite: FavoriteMovieCard | null }>(
+      `/users/me/favorites/${tmdbId}${buildQuery({ mediaType })}`,
+    ),
+
+  addFavorite: (tmdbId: number, mediaType: 'MOVIE' | 'TV') =>
+    authRequest<FavoriteMovieCard>('/users/me/favorites', {
+      method: 'POST',
+      body: JSON.stringify({ tmdbId, mediaType }),
+    }),
+
+  removeFavorite: (tmdbId: number | string, mediaType: 'MOVIE' | 'TV') =>
+    authRequest<void>(
+      `/users/me/favorites/${tmdbId}${buildQuery({ mediaType })}`,
+      { method: 'DELETE' },
+    ),
 };
