@@ -3,6 +3,8 @@ import {
   MovieDetails,
   PaginatedResult,
   MovieCard,
+  PersonCard,
+  PersonDetails,
   TvDetails,
 } from '@/types/catalog';
 import {
@@ -271,6 +273,11 @@ export const api = {
       `/search${buildQuery({ query, page })}`,
     ),
 
+  searchPeople: (query: string, page = 1) =>
+    request<PaginatedResult<PersonCard>>(
+      `/search/people${buildQuery({ query, page })}`,
+    ),
+
   discover: (params: {
     mediaType?: 'movie' | 'tv';
     genre?: number;
@@ -286,6 +293,9 @@ export const api = {
     request<TvDetails>(`/tv/${tmdbId}`),
 
   getGenres: () => request<GenreList>('/genres'),
+
+  getPersonDetails: (tmdbId: number | string) =>
+    request<PersonDetails>(`/people/${tmdbId}`),
 
   // Ratings & reviews (public)
   getRatingSummary: (mediaType: 'movie' | 'tv', tmdbId: number | string) =>

@@ -144,3 +144,63 @@ export interface TmdbSeasonDetails {
 export interface TmdbGenreListResponse {
   genres: TmdbGenre[];
 }
+
+// Person credits reuse the same shape as the regular movie/tv summaries
+// (TMDB's append_to_response includes full summary fields on each credit),
+// plus the role-specific fields — letting mappers.ts reuse toMovieCard /
+// toTvCard instead of duplicating image/field-mapping logic.
+export interface TmdbPersonMovieCastCredit extends TmdbMovieSummary {
+  character?: string;
+}
+
+export interface TmdbPersonMovieCrewCredit extends TmdbMovieSummary {
+  job?: string;
+  department?: string;
+}
+
+export interface TmdbPersonTvCastCredit extends TmdbTvSummary {
+  character?: string;
+}
+
+export interface TmdbPersonTvCrewCredit extends TmdbTvSummary {
+  job?: string;
+  department?: string;
+}
+
+export interface TmdbPersonMovieCredits {
+  cast?: TmdbPersonMovieCastCredit[];
+  crew?: TmdbPersonMovieCrewCredit[];
+}
+
+export interface TmdbPersonTvCredits {
+  cast?: TmdbPersonTvCastCredit[];
+  crew?: TmdbPersonTvCrewCredit[];
+}
+
+export interface TmdbPersonDetails {
+  id: number;
+  name: string;
+  profile_path: string | null;
+  biography?: string;
+  birthday?: string | null;
+  deathday?: string | null;
+  place_of_birth?: string | null;
+  known_for_department?: string;
+  popularity?: number;
+  movie_credits?: TmdbPersonMovieCredits;
+  tv_credits?: TmdbPersonTvCredits;
+}
+
+export interface TmdbPersonSearchResult {
+  id: number;
+  name: string;
+  profile_path: string | null;
+  known_for_department?: string;
+  popularity?: number;
+  known_for?: Array<{
+    id: number;
+    media_type: 'movie' | 'tv';
+    title?: string;
+    name?: string;
+  }>;
+}

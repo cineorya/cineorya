@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Layers, Play, Star } from 'lucide-react';
@@ -130,9 +131,17 @@ export default function TvDetailsPage() {
           {data.creators.length > 0 && (
             <p className="text-sm text-neutral-400">
               Creator{data.creators.length !== 1 ? 's' : ''}:{' '}
-              <span className="text-neutral-200">
-                {data.creators.map((c) => c.name).join(', ')}
-              </span>
+              {data.creators.map((creator, index) => (
+                <span key={creator.id}>
+                  <Link
+                    href={`/people/${creator.id}`}
+                    className="text-neutral-200 hover:text-red-400"
+                  >
+                    {creator.name}
+                  </Link>
+                  {index < data.creators.length - 1 && ', '}
+                </span>
+              ))}
             </p>
           )}
         </div>
@@ -143,11 +152,12 @@ export default function TvDetailsPage() {
           <h2 className="mb-4 text-xl font-semibold text-white">Cast</h2>
           <div className="flex gap-4 overflow-x-auto px-1 pb-6 pt-1">
             {data.cast.map((member) => (
-              <div
+              <Link
+                href={`/people/${member.id}`}
                 key={member.id}
-                className="flex w-28 flex-shrink-0 flex-col gap-2 text-center"
+                className="group flex w-28 flex-shrink-0 flex-col gap-2 text-center"
               >
-                <div className="aspect-square overflow-hidden rounded-full bg-neutral-800">
+                <div className="aspect-square overflow-hidden rounded-full bg-neutral-800 ring-1 ring-transparent transition group-hover:ring-red-500/60">
                   {member.profilePath ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -157,7 +167,7 @@ export default function TvDetailsPage() {
                     />
                   ) : null}
                 </div>
-                <p className="text-xs font-medium text-neutral-200">
+                <p className="text-xs font-medium text-neutral-200 group-hover:text-red-400">
                   {member.name}
                 </p>
                 {member.character && (
@@ -165,7 +175,7 @@ export default function TvDetailsPage() {
                     {member.character}
                   </p>
                 )}
-              </div>
+              </Link>
             ))}
           </div>
         </div>

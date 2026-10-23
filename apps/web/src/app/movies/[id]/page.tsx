@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Clock, Play, Star } from 'lucide-react';
@@ -138,7 +139,12 @@ export default function MovieDetailsPage() {
           {data.director && (
             <p className="text-sm text-neutral-400">
               Director:{' '}
-              <span className="text-neutral-200">{data.director.name}</span>
+              <Link
+                href={`/people/${data.director.id}`}
+                className="text-neutral-200 hover:text-red-400"
+              >
+                {data.director.name}
+              </Link>
             </p>
           )}
 
@@ -155,11 +161,12 @@ export default function MovieDetailsPage() {
           <h2 className="mb-4 text-xl font-semibold text-white">Cast</h2>
           <div className="flex gap-4 overflow-x-auto px-1 pb-6 pt-1">
             {data.cast.map((member) => (
-              <div
+              <Link
+                href={`/people/${member.id}`}
                 key={member.id}
-                className="flex w-28 flex-shrink-0 flex-col gap-2 text-center"
+                className="group flex w-28 flex-shrink-0 flex-col gap-2 text-center"
               >
-                <div className="aspect-square overflow-hidden rounded-full bg-neutral-800">
+                <div className="aspect-square overflow-hidden rounded-full bg-neutral-800 ring-1 ring-transparent transition group-hover:ring-red-500/60">
                   {member.profilePath ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -169,7 +176,7 @@ export default function MovieDetailsPage() {
                     />
                   ) : null}
                 </div>
-                <p className="text-xs font-medium text-neutral-200">
+                <p className="text-xs font-medium text-neutral-200 group-hover:text-red-400">
                   {member.name}
                 </p>
                 {member.character && (
@@ -177,7 +184,7 @@ export default function MovieDetailsPage() {
                     {member.character}
                   </p>
                 )}
-              </div>
+              </Link>
             ))}
           </div>
         </div>

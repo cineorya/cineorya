@@ -1,6 +1,8 @@
 import {
   toMovieCard,
   toMovieDetails,
+  toPersonDetails,
+  toPersonSearchCard,
   toSearchResultCard,
   toTvCard,
   toTvDetails,
@@ -9,6 +11,8 @@ import {
   TmdbMovieDetails,
   TmdbMovieSummary,
   TmdbMultiSearchResult,
+  TmdbPersonDetails,
+  TmdbPersonSearchResult,
   TmdbTvDetails,
   TmdbTvSummary,
 } from './types/tmdb-raw.types';
@@ -208,6 +212,215 @@ describe('tmdb mappers', () => {
       expect(details.numberOfSeasons).toBe(5);
       expect(details.numberOfEpisodes).toBe(62);
       expect(details.creators).toEqual([{ id: 9, name: 'Vince Gilligan' }]);
+    });
+  });
+
+  describe('toPersonDetails', () => {
+    const buildPerson = (
+      overrides: Partial<TmdbPersonDetails> = {},
+    ): TmdbPersonDetails => ({
+      id: 525,
+      name: 'Christopher Nolan',
+      profile_path: '/nolan.jpg',
+      biography: '  A British-American filmmaker.  ',
+      birthday: '1970-07-30',
+      deathday: null,
+      place_of_birth: 'London, UK',
+      known_for_department: 'Directing',
+      popularity: 25.4,
+      movie_credits: {
+        cast: [
+          {
+            id: 1,
+            title: 'Following',
+            character: 'Cameo',
+            poster_path: null,
+            backdrop_path: null,
+            release_date: '1998-11-01',
+            vote_average: 7.0,
+            vote_count: 100,
+          },
+        ],
+        crew: [
+          {
+            id: 2,
+            title: 'Interstellar',
+            job: 'Director',
+            poster_path: '/interstellar.jpg',
+            backdrop_path: null,
+            release_date: '2014-11-05',
+            vote_average: 8.4,
+            vote_count: 30000,
+          },
+          {
+            id: 3,
+            title: 'Inception',
+            job: 'Writer',
+            poster_path: null,
+            backdrop_path: null,
+            release_date: '2010-07-15',
+            vote_average: 8.3,
+            vote_count: 32000,
+          },
+        ],
+      },
+      tv_credits: {
+        cast: [],
+        crew: [],
+      },
+      ...overrides,
+    });
+
+    it('normalizes bio fields and builds a large profile image URL', () => {
+      const details = toPersonDetails(buildPerson());
+
+      expect(details).toMatchObject({
+        tmdbId: 525,
+        name: 'Christopher Nolan',
+        profilePath: 'https://image.tmdb.org/t/p/h632/nolan.jpg',
+        biography: 'A British-American filmmaker.',
+        birthday: '1970-07-30',
+        deathday: null,
+        placeOfBirth: 'London, UK',
+        knownForDepartment: 'Directing',
+        popularity: 25.4,
+      });
+    });
+
+    it('separates acting from crew credits and keeps job/character distinct', () => {
+      const details = toPersonDetails(buildPerson());
+
+      expect(details.movieCredits.acting).toHaveLength(1);
+      expect(details.movieCredits.acting[0]).toMatchObject({
+        title: 'Following',
+        character: 'Cameo',
+        job: null,
+      });
+      expect(details.movieCredits.crew).toHaveLength(2);
+      expect(details.movieCredits.crew[0]).toMatchObject({
+        title: 'Interstellar',
+        job: 'Director',
+        character: null,
+      });
+    });
+
+    it('sorts filmography by release date, most recent first', () => {
+      const details = toPersonDetails(buildPerson());
+
+      expect(details.movieCredits.crew.map((c) => c.title)).toEqual([
+        'Interstellar',
+        'Inception',
+      ]);
+    });
+
+    it('builds Known For from the highest-vote-count credits across cast AND crew', () => {
+      const details = toPersonDetails(buildPerson());
+
+      // Crew credits must be included, not just acting (cast) ones — in this
+      // fixture Nolan's crew credits (Inception: 32000 votes, Interstellar:
+      // 30000) far outweigh his one acting credit (Following: 100).
+      expect(details.knownFor.map((item) => item.title)).toEqual([
+        'Inception',
+        'Interstellar',
+        'Following',
+      ]);
+    });
+
+    it('does not duplicate a title the person both acted in and crewed on', () => {
+      const person = buildPerson({
+        movie_credits: {
+          cast: [
+            {
+              id: 42,
+              title: 'Dual Role',
+              character: 'Cameo',
+              poster_path: null,
+              backdrop_path: null,
+              release_date: '2020-01-01',
+              vote_average: 7,
+              vote_count: 500,
+            },
+          ],
+          crew: [
+            {
+              id: 42,
+              title: 'Dual Role',
+              job: 'Director',
+              poster_path: null,
+              backdrop_path: null,
+              release_date: '2020-01-01',
+              vote_average: 7,
+              vote_count: 500,
+            },
+          ],
+        },
+        tv_credits: { cast: [], crew: [] },
+      });
+
+      const details = toPersonDetails(person);
+      expect(details.knownFor).toHaveLength(1);
+    });
+
+    it('returns null for missing biography, photo, birthday and place of birth', () => {
+      const details = toPersonDetails(
+        buildPerson({
+          biography: '',
+          profile_path: null,
+          birthday: null,
+          place_of_birth: null,
+        }),
+      );
+
+      expect(details.biography).toBeNull();
+      expect(details.profilePath).toBeNull();
+      expect(details.birthday).toBeNull();
+      expect(details.placeOfBirth).toBeNull();
+    });
+
+    it('handles a person with no movie or TV credits at all', () => {
+      const details = toPersonDetails(
+        buildPerson({ movie_credits: undefined, tv_credits: undefined }),
+      );
+
+      expect(details.movieCredits).toEqual({ acting: [], crew: [] });
+      expect(details.tvCredits).toEqual({ acting: [], crew: [] });
+      expect(details.knownFor).toEqual([]);
+    });
+  });
+
+  describe('toPersonSearchCard', () => {
+    it('normalizes a person search result with known-for titles', () => {
+      const result: TmdbPersonSearchResult = {
+        id: 525,
+        name: 'Christopher Nolan',
+        profile_path: '/nolan.jpg',
+        known_for_department: 'Directing',
+        known_for: [
+          { id: 2, media_type: 'movie', title: 'Interstellar' },
+          { id: 3, media_type: 'movie', title: 'Inception' },
+        ],
+      };
+
+      expect(toPersonSearchCard(result)).toEqual({
+        tmdbId: 525,
+        name: 'Christopher Nolan',
+        profilePath: 'https://image.tmdb.org/t/p/w185/nolan.jpg',
+        knownForDepartment: 'Directing',
+        knownFor: ['Interstellar', 'Inception'],
+      });
+    });
+
+    it('handles a missing profile photo and empty known-for', () => {
+      const result: TmdbPersonSearchResult = {
+        id: 1,
+        name: 'Unknown Person',
+        profile_path: null,
+      };
+
+      const card = toPersonSearchCard(result);
+      expect(card.profilePath).toBeNull();
+      expect(card.knownFor).toEqual([]);
+      expect(card.knownForDepartment).toBeNull();
     });
   });
 });

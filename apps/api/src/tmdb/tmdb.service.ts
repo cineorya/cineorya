@@ -12,6 +12,8 @@ import {
   TmdbMovieSummary,
   TmdbMultiSearchResult,
   TmdbPaginatedResponse,
+  TmdbPersonDetails,
+  TmdbPersonSearchResult,
   TmdbSeasonDetails,
   TmdbTvDetails,
   TmdbTvSummary,
@@ -63,6 +65,13 @@ export class TmdbService {
     );
   }
 
+  searchPeople(query: string, page: number) {
+    return this.request<TmdbPaginatedResponse<TmdbPersonSearchResult>>(
+      '/search/person',
+      { query, page },
+    );
+  }
+
   discoverMovies(params: {
     page: number;
     genre?: number;
@@ -106,6 +115,12 @@ export class TmdbService {
   getTvDetails(tmdbId: number) {
     return this.request<TmdbTvDetails>(`/tv/${tmdbId}`, {
       append_to_response: 'credits,videos',
+    });
+  }
+
+  getPersonDetails(tmdbId: number) {
+    return this.request<TmdbPersonDetails>(`/person/${tmdbId}`, {
+      append_to_response: 'movie_credits,tv_credits',
     });
   }
 

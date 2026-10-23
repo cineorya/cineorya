@@ -7,12 +7,14 @@ import { TrendingQueryDto } from './dto/trending-query.dto';
 import {
   toMovieCard,
   toMovieDetails,
+  toPersonDetails,
+  toPersonSearchCard,
   toSearchResultCard,
   toTvCard,
   toTvDetails,
 } from './mappers';
 import { TmdbService } from './tmdb.service';
-import { MovieCard, PaginatedResult } from './types/catalog.types';
+import { MovieCard, PaginatedResult, PersonCard } from './types/catalog.types';
 import { TmdbPaginatedResponse } from './types/tmdb-raw.types';
 
 function toPaginatedResult<T>(
@@ -34,6 +36,7 @@ const TTL = {
   TRENDING: 60 * 15, // 15 minutes
   GENRES: 60 * 60 * 24, // 24 hours
   DETAILS: 60 * 60, // 1 hour
+  PERSON: 60 * 60, // 1 hour
 };
 
 @Controller()
@@ -106,6 +109,22 @@ export class TmdbController {
       .map(toSearchResultCard)
       .filter((card): card is MovieCard => card !== null);
     return toPaginatedResult(raw, results);
+  }
+
+  @Get('search/people')
+  async searchPeople(
+    @Query() query: SearchQueryDto,
+  ): Promise<PaginatedResult<PersonCard>> {
+    const raw = await this.tmdb.searchPeople(query.query, query.page ?? 1);
+    return toPaginatedResult(raw, raw.results.map(toPersonSearchCard));
+  }
+
+  @Get('people/:tmdbId')
+  async getPersonDetails(@Param('tmdbId', ParseIntPipe) tmdbId: number) {
+    return this.cache.getOrSet(`tmdb:person:${tmdbId}`, TTL.PERSON, async () => {
+      const raw = await this.tmdb.getPersonDetails(tmdbId);
+      return toPersonDetails(raw);
+    });
   }
 
   @Get('discover')

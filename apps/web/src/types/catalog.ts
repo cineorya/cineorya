@@ -75,3 +75,36 @@ export interface GenreList {
   movie: Genre[];
   tv: Genre[];
 }
+
+export interface PersonCreditItem extends MovieCard {
+  character: string | null;
+  job: string | null;
+}
+
+export interface PersonCredits {
+  acting: PersonCreditItem[];
+  crew: PersonCreditItem[];
+}
+
+export interface PersonDetails {
+  tmdbId: number;
+  name: string;
+  profilePath: string | null;
+  biography: string | null;
+  birthday: string | null;
+  deathday: string | null;
+  placeOfBirth: string | null;
+  knownForDepartment: string | null;
+  popularity: number;
+  knownFor: MovieCard[];
+  movieCredits: PersonCredits;
+  tvCredits: PersonCredits;
+}
+
+export interface PersonCard {
+  tmdbId: number;
+  name: string;
+  profilePath: string | null;
+  knownForDepartment: string | null;
+  knownFor: string[];
+}

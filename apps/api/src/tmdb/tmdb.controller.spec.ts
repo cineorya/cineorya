@@ -50,6 +50,7 @@ describe('TmdbController (caching)', () => {
     getTvDetails: jest.Mock;
     getMovieGenres: jest.Mock;
     getTvGenres: jest.Mock;
+    getPersonDetails: jest.Mock;
   };
   let cache: ReturnType<typeof buildInMemoryCache>;
 
@@ -62,6 +63,7 @@ describe('TmdbController (caching)', () => {
       getTvDetails: jest.fn(),
       getMovieGenres: jest.fn(),
       getTvGenres: jest.fn(),
+      getPersonDetails: jest.fn(),
     };
     cache = buildInMemoryCache();
 
@@ -246,6 +248,49 @@ describe('TmdbController (caching)', () => {
       // No caching happening, so TMDB is hit on every call — but nothing
       // throws, and the endpoint still returns correct data either way.
       expect(tmdb.getPopularMovies).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('getPersonDetails', () => {
+    function buildPersonDetails(id: number) {
+      return {
+        tmdbId: id,
+        name: `Person ${id}`,
+        profilePath: null,
+        biography: null,
+        birthday: null,
+        deathday: null,
+        placeOfBirth: null,
+        knownForDepartment: null,
+        popularity: 0,
+        knownFor: [],
+        movieCredits: { acting: [], crew: [] },
+        tvCredits: { acting: [], crew: [] },
+      };
+    }
+
+    it('is a MISS then a HIT: TMDB is only called once for the same person', async () => {
+      tmdb.getPersonDetails.mockResolvedValue(buildPersonDetails(525));
+
+      const first = await controller.getPersonDetails(525);
+      const second = await controller.getPersonDetails(525);
+
+      expect(tmdb.getPersonDetails).toHaveBeenCalledTimes(1);
+      expect(first).toEqual(second);
+      expect(cache.store.has('tmdb:person:525')).toBe(true);
+    });
+
+    it('uses a distinct cache key per person id', async () => {
+      tmdb.getPersonDetails.mockImplementation((id: number) =>
+        Promise.resolve(buildPersonDetails(id)),
+      );
+
+      await controller.getPersonDetails(525);
+      await controller.getPersonDetails(6193);
+
+      expect(tmdb.getPersonDetails).toHaveBeenCalledTimes(2);
+      expect(cache.store.has('tmdb:person:525')).toBe(true);
+      expect(cache.store.has('tmdb:person:6193')).toBe(true);
     });
   });
 });

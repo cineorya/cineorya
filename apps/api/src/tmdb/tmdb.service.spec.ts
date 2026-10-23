@@ -91,4 +91,52 @@ describe('TmdbService', () => {
       BadGatewayException,
     );
   });
+
+  describe('getPersonDetails', () => {
+    it('requests the person endpoint with movie/tv credits appended', async () => {
+      const service = await buildService({ TMDB_API_TOKEN: 'test-token' });
+      const fetchMock = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 525, name: 'Christopher Nolan' }),
+      });
+      global.fetch = fetchMock as unknown as typeof fetch;
+
+      const result = await service.getPersonDetails(525);
+
+      expect(result).toEqual({ id: 525, name: 'Christopher Nolan' });
+      const [url] = fetchMock.mock.calls[0];
+      expect(String(url)).toContain('/person/525');
+      expect(String(url)).toContain('append_to_response=movie_credits%2Ctv_credits');
+    });
+
+    it('maps an unknown person id to NotFoundException', async () => {
+      const service = await buildService({ TMDB_API_TOKEN: 'test-token' });
+      global.fetch = jest
+        .fn()
+        .mockResolvedValue({ ok: false, status: 404 }) as unknown as typeof fetch;
+
+      await expect(service.getPersonDetails(999999)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('searchPeople', () => {
+    it('requests the person search endpoint', async () => {
+      const service = await buildService({ TMDB_API_TOKEN: 'test-token' });
+      const fetchMock = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ page: 1, results: [], total_pages: 1, total_results: 0 }),
+      });
+      global.fetch = fetchMock as unknown as typeof fetch;
+
+      await service.searchPeople('nolan', 1);
+
+      const [url] = fetchMock.mock.calls[0];
+      expect(String(url)).toContain('/search/person');
+      expect(String(url)).toContain('query=nolan');
+    });
+  });
 });
