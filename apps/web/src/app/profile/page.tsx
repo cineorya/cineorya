@@ -64,12 +64,20 @@ export default function ProfilePage() {
       recentRatings={data.recentRatings}
       recentlyWatched={data.recentlyWatched}
       headerActions={
-        <Link
-          href="/profile/edit"
-          className={buttonVariants({ variant: 'outline', size: 'sm' })}
-        >
-          Edit Profile
-        </Link>
+        <div className="flex gap-2">
+          <Link
+            href="/profile/edit"
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            Edit Profile
+          </Link>
+          <Link
+            href="/settings"
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            Settings
+          </Link>
+        </div>
       }
     />
   );

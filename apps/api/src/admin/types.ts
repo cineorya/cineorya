@@ -1,4 +1,10 @@
-import { MediaType, Role } from '@prisma/client';
+import {
+  MediaType,
+  ReportReason,
+  ReportStatus,
+  ReportTargetType,
+  Role,
+} from '@prisma/client';
 
 export interface AdminStats {
   usersCount: number;
@@ -75,6 +81,22 @@ export interface AdminTitleSummary {
   ratingsCount: number;
   watchlistCount: number;
   favoritesCount: number;
+}
+
+export interface AdminReportSummary {
+  id: string;
+  targetType: ReportTargetType;
+  reason: ReportReason;
+  details: string | null;
+  status: ReportStatus;
+  createdAt: Date;
+  reporter: { username: string };
+  reportedReview: {
+    ratingId: string;
+    review: string | null;
+    author: string;
+  } | null;
+  reportedUser: { username: string } | null;
 }
 
 export interface PaginatedAdminResult<T> {

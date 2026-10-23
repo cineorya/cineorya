@@ -1,12 +1,18 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ActivityType, MediaType, Prisma, Role } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+import { unlink } from 'fs/promises';
+import { basename, join } from 'path';
 import { ActivityService } from '../activity/activity.service';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { AVATAR_UPLOAD_DIR, AVATAR_URL_PREFIX } from './avatar-upload.config';
 import { AddFavoriteDto } from './dto/add-favorite.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import {
@@ -15,6 +21,26 @@ import {
   PublicProfileResponse,
   UserSearchResult,
 } from './types';
+
+const logger = new Logger('AvatarCleanup');
+
+/** Deletes a previous avatar file from local disk, but only if it's one of
+ * ours (matches our served /uploads/avatars/ prefix) — a user-supplied
+ * external URL (or no avatar at all) is simply left alone. Failures here
+ * are logged and swallowed: a stray file on disk is harmless, unlike a
+ * failed profile update. */
+async function deleteLocalAvatarFile(avatarUrl: string): Promise<void> {
+  const index = avatarUrl.indexOf(AVATAR_URL_PREFIX);
+  if (index === -1) {
+    return;
+  }
+  const filename = basename(avatarUrl.slice(index + AVATAR_URL_PREFIX.length));
+  try {
+    await unlink(join(AVATAR_UPLOAD_DIR, filename));
+  } catch (error) {
+    logger.warn(`Failed to remove old avatar file "${filename}": ${(error as Error).message}`);
+  }
+}
 
 const FAVORITES_PAGE_SIZE = 20;
 const PROFILE_FAVORITES_PREVIEW = 12;
@@ -78,6 +104,47 @@ export class UsersService {
     });
 
     return this.toMyProfile(updated);
+  }
+
+  /** Sets the user's avatar to a locally-uploaded, server-served file URL
+   * (see UsersController#uploadAvatar). Best-effort deletes the previous
+   * avatar file if it was itself a local upload, so they don't pile up
+   * forever — a mistake here only leaves one harmless orphaned file. */
+  async updateAvatar(userId: string, avatarUrl: string): Promise<MyProfileResponse> {
+    const existing = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!existing) {
+      throw new NotFoundException('User not found');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { avatarUrl },
+    });
+
+    if (existing.avatarUrl) {
+      await deleteLocalAvatarFile(existing.avatarUrl);
+    }
+
+    return this.toMyProfile(updated);
+  }
+
+  /** Requires the current password as confirmation — the same "prove it's
+   * really you" bar as changing it. Every FK from User cascades cleanly
+   * (ratings, watchlist, favorites, activities, notifications, friendships,
+   * blocks, reports filed) except Notification.actorId, which SetNulls by
+   * design, so this is a single plain delete. */
+  async deleteOwnAccount(userId: string, password: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const matches = await bcrypt.compare(password, user.passwordHash);
+    if (!matches) {
+      throw new UnauthorizedException('Incorrect password');
+    }
+
+    await this.prisma.user.delete({ where: { id: userId } });
   }
 
   async getPublicProfile(username: string): Promise<PublicProfileResponse> {

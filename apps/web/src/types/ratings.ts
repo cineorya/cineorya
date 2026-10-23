@@ -9,6 +9,7 @@ export interface RatingInput {
   music: number;
   overall: number;
   review?: string;
+  containsSpoiler?: boolean;
 }
 
 export interface RatingUpdateInput {
@@ -18,6 +19,7 @@ export interface RatingUpdateInput {
   music?: number;
   overall?: number;
   review?: string;
+  containsSpoiler?: boolean;
 }
 
 export interface Rating {
@@ -32,11 +34,13 @@ export interface Rating {
   music: number;
   overall: number;
   review: string | null;
+  containsSpoiler: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface PublicRating {
+  id: string;
   username: string;
   avatarUrl: string | null;
   plot: number;
@@ -45,6 +49,7 @@ export interface PublicRating {
   music: number;
   overall: number;
   review: string | null;
+  containsSpoiler: boolean;
   createdAt: string;
 }
 

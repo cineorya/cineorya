@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -11,15 +12,23 @@ import {
   Post,
   Query,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Request } from 'express';
 import { AccessTokenPayload } from '../auth/types/jwt-payload.interface';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { MediaTypeQueryDto } from '../common/dto/media-type-query.dto';
 import { FriendsService } from '../friends/friends.service';
 import { PaginationQueryDto } from '../tmdb/dto/pagination-query.dto';
+import {
+  AVATAR_URL_PREFIX,
+  avatarUploadOptions,
+} from './avatar-upload.config';
 import { AddFavoriteDto } from './dto/add-favorite.dto';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { SearchUsersQueryDto } from './dto/search-users-query.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UsersService } from './users.service';
@@ -51,6 +60,30 @@ export class UsersController {
     @Body() dto: UpdateProfileDto,
   ) {
     return this.usersService.updateProfile(req.user.sub, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('me')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteMyAccount(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: DeleteAccountDto,
+  ) {
+    return this.usersService.deleteOwnAccount(req.user.sub, dto.password);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('me/avatar')
+  @UseInterceptors(FileInterceptor('file', avatarUploadOptions))
+  uploadAvatar(
+    @Req() req: AuthenticatedRequest,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+    const avatarUrl = `${req.protocol}://${req.get('host')}${AVATAR_URL_PREFIX}${file.filename}`;
+    return this.usersService.updateAvatar(req.user.sub, avatarUrl);
   }
 
   @UseGuards(JwtAuthGuard)

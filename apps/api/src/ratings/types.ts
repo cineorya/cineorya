@@ -12,11 +12,13 @@ export interface RatingResponse {
   music: number;
   overall: number;
   review: string | null;
+  containsSpoiler: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
 
 export interface PublicRatingResponse {
+  id: string;
   username: string;
   avatarUrl: string | null;
   plot: number;
@@ -25,6 +27,7 @@ export interface PublicRatingResponse {
   music: number;
   overall: number;
   review: string | null;
+  containsSpoiler: boolean;
   createdAt: Date;
 }
 

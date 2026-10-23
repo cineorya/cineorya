@@ -87,6 +87,12 @@ function AdminDashboardContent() {
         >
           Moderate Reviews
         </Link>
+        <Link
+          href="/admin/reports"
+          className="rounded-md bg-neutral-800 px-4 py-2 text-sm font-medium text-neutral-100 hover:bg-neutral-700"
+        >
+          Reports
+        </Link>
       </div>
     </div>
   );

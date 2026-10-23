@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
+import { BlocksModule } from '../blocks/blocks.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { FriendsController } from './friends.controller';
 import { FriendsService } from './friends.service';
 
 @Module({
-  imports: [NotificationsModule],
+  imports: [NotificationsModule, BlocksModule],
   controllers: [FriendsController],
   providers: [FriendsService],
   exports: [FriendsService],

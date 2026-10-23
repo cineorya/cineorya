@@ -35,6 +35,7 @@ const buildRating = (overrides: Partial<Record<string, unknown>> = {}) => ({
   music: 10,
   overall: 10,
   review: 'Great movie',
+  containsSpoiler: false,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...overrides,
@@ -248,6 +249,26 @@ describe('RatingsService', () => {
       expect(result).not.toHaveProperty('userId');
       expect(result).not.toHaveProperty('movieId');
     });
+
+    it('defaults containsSpoiler to false and passes through an explicit true', async () => {
+      movieCatalog.findOrCreateMovie.mockResolvedValue(buildMovie());
+      prisma.rating.findUnique.mockResolvedValue(null);
+      prisma.rating.create.mockResolvedValue(buildRating({ containsSpoiler: true }));
+
+      await service.upsertRating('user-1', {
+        tmdbId: 157336,
+        mediaType: MediaType.MOVIE,
+        plot: 10,
+        acting: 9,
+        visuals: 10,
+        music: 10,
+        overall: 10,
+        containsSpoiler: true,
+      });
+
+      const createArgs = prisma.rating.create.mock.calls[0][0];
+      expect(createArgs.data.containsSpoiler).toBe(true);
+    });
   });
 
   describe('DTO validation', () => {
@@ -439,7 +460,7 @@ describe('RatingsService', () => {
       });
     });
 
-    it('returns reviewer username/avatar without exposing internal ids', async () => {
+    it('returns reviewer username/avatar and the rating id, without exposing userId', async () => {
       movieCatalog.findMovie.mockResolvedValue(buildMovie());
       prisma.rating.findMany.mockResolvedValue([
         {
@@ -457,6 +478,7 @@ describe('RatingsService', () => {
 
       expect(result.totalResults).toBe(1);
       expect(result.results[0]).toEqual({
+        id: 'rating-1',
         username: 'jane',
         avatarUrl: null,
         plot: 10,
@@ -465,6 +487,7 @@ describe('RatingsService', () => {
         music: 10,
         overall: 10,
         review: 'Great movie',
+        containsSpoiler: false,
         createdAt: expect.any(Date),
       });
       expect(result.results[0]).not.toHaveProperty('userId');

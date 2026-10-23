@@ -1,5 +1,6 @@
 import { MediaType } from '@prisma/client';
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsOptional,
@@ -45,4 +46,8 @@ export class UpsertRatingDto {
   @IsString()
   @MaxLength(2000)
   review?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  containsSpoiler?: boolean;
 }

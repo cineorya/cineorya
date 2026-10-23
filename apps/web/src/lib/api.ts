@@ -42,6 +42,8 @@ import {
   PaginatedAdmin,
   UpdateTitleInput,
 } from '@/types/admin';
+import { BlockedUser } from '@/types/blocks';
+import { AdminReport, CreateReportInput, ReportStatus } from '@/types/reports';
 import { Role } from '@/types/auth';
 import { getAccessToken, setAccessToken } from './auth';
 
@@ -169,6 +171,46 @@ async function authRequest<T>(
   }
 }
 
+/**
+ * Like `authRequest`, but for multipart file uploads — deliberately doesn't
+ * go through `request()`, since that always sets `Content-Type:
+ * application/json` whenever a body is present. A `FormData` body needs the
+ * browser to set its own `Content-Type` (with the multipart boundary), so
+ * no Content-Type header must be set manually here at all.
+ */
+async function authUpload<T>(
+  path: string,
+  formData: FormData,
+  isRetry = false,
+): Promise<T> {
+  const token = getAccessToken();
+
+  const response = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    if (response.status === 401 && !isRetry) {
+      const newToken = await performRefresh();
+      if (newToken) {
+        return authUpload<T>(path, formData, true);
+      }
+    }
+    throw new ApiError(await parseErrorMessage(response), response.status);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}
+
 export const authApi = {
   register: (username: string, email: string, password: string) =>
     request<{ user: CurrentUser; accessToken: string }>('/auth/register', {
@@ -190,6 +232,24 @@ export const authApi = {
 
   /** Exposed for an explicit, manual session refresh (e.g. refreshSession()). */
   refresh: () => performRefresh(),
+
+  requestPasswordReset: (email: string) =>
+    request<{ message: string }>('/auth/request-password-reset', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+
+  resetPassword: (token: string, newPassword: string) =>
+    request<{ message: string }>('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, newPassword }),
+    }),
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    authRequest<void>('/auth/change-password', {
+      method: 'PATCH',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
 };
 
 export const api = {
@@ -301,6 +361,12 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(input),
     }),
+
+  uploadAvatar: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return authUpload<MyProfile>('/users/me/avatar', formData);
+  },
 
   getPublicProfile: (username: string) =>
     request<PublicProfile>(`/users/${encodeURIComponent(username)}`),
@@ -436,6 +502,44 @@ export const api = {
   updateAdminTitle: (id: string, input: UpdateTitleInput) =>
     authRequest<AdminTitle>(`/admin/titles/${id}`, {
       method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+
+  getAdminReports: (params: { page?: number; status?: ReportStatus } = {}) =>
+    authRequest<PaginatedAdmin<AdminReport>>(
+      `/admin/reports${buildQuery(params)}`,
+    ),
+
+  resolveAdminReport: (id: string, status: 'RESOLVED' | 'DISMISSED') =>
+    authRequest<void>(`/admin/reports/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+
+  // Account management (require the current user — auto-authenticated)
+  deleteAccount: (password: string) =>
+    authRequest<void>('/users/me', {
+      method: 'DELETE',
+      body: JSON.stringify({ password }),
+    }),
+
+  // Blocks (require the current user — auto-authenticated)
+  getBlockedUsers: () => authRequest<BlockedUser[]>('/users/me/blocked'),
+
+  blockUser: (username: string) =>
+    authRequest<void>(`/users/${encodeURIComponent(username)}/block`, {
+      method: 'POST',
+    }),
+
+  unblockUser: (username: string) =>
+    authRequest<void>(`/users/${encodeURIComponent(username)}/block`, {
+      method: 'DELETE',
+    }),
+
+  // Reports (require the current user — auto-authenticated)
+  createReport: (input: CreateReportInput) =>
+    authRequest<void>('/reports', {
+      method: 'POST',
       body: JSON.stringify(input),
     }),
 };

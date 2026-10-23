@@ -6,11 +6,13 @@ import {
 import { MediaType, Movie, Prisma, Role } from '@prisma/client';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ListReportsQueryDto } from './dto/list-reports-query.dto';
 import { ListReviewsQueryDto } from './dto/list-reviews-query.dto';
 import { ListTitlesQueryDto } from './dto/list-titles-query.dto';
 import { ListUsersQueryDto } from './dto/list-users-query.dto';
 import { UpdateTitleDto } from './dto/update-title.dto';
 import {
+  AdminReportSummary,
   AdminReviewSummary,
   AdminStats,
   AdminTitleSummary,
@@ -304,6 +306,81 @@ export class AdminService {
     await this.prisma.rating.update({
       where: { id: ratingId },
       data: { review: null },
+    });
+  }
+
+  // -----------------------------------------------------------------
+  // Report moderation — user-filed reports against a review or an account;
+  // resolving/dismissing never deletes anything by itself (an admin who
+  // wants the review gone still uses deleteReview separately).
+  // -----------------------------------------------------------------
+
+  async listReports(
+    query: ListReportsQueryDto,
+  ): Promise<PaginatedAdminResult<AdminReportSummary>> {
+    const page = query.page ?? 1;
+    const where: Prisma.ReportWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+    };
+
+    const skip = (page - 1) * ADMIN_PAGE_SIZE;
+    const [reports, totalResults] = await Promise.all([
+      this.prisma.report.findMany({
+        where,
+        include: {
+          reporter: { select: { username: true } },
+          reportedRating: {
+            include: { user: { select: { username: true } } },
+          },
+          reportedUser: { select: { username: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: ADMIN_PAGE_SIZE,
+      }),
+      this.prisma.report.count({ where }),
+    ]);
+
+    return {
+      page,
+      totalPages: Math.max(1, Math.ceil(totalResults / ADMIN_PAGE_SIZE)),
+      totalResults,
+      results: reports.map((report) => ({
+        id: report.id,
+        targetType: report.targetType,
+        reason: report.reason,
+        details: report.details,
+        status: report.status,
+        createdAt: report.createdAt,
+        reporter: { username: report.reporter.username },
+        reportedReview: report.reportedRating
+          ? {
+              ratingId: report.reportedRating.id,
+              review: report.reportedRating.review,
+              author: report.reportedRating.user.username,
+            }
+          : null,
+        reportedUser: report.reportedUser
+          ? { username: report.reportedUser.username }
+          : null,
+      })),
+    };
+  }
+
+  async resolveReport(
+    reportId: string,
+    status: 'RESOLVED' | 'DISMISSED',
+  ): Promise<void> {
+    const report = await this.prisma.report.findUnique({
+      where: { id: reportId },
+    });
+    if (!report) {
+      throw new NotFoundException('Report not found');
+    }
+
+    await this.prisma.report.update({
+      where: { id: reportId },
+      data: { status },
     });
   }
 

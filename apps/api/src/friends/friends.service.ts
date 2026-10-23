@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Friendship, FriendshipStatus, Prisma } from '@prisma/client';
+import { BlocksService } from '../blocks/blocks.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   FriendRequestResponse,
@@ -21,7 +22,10 @@ function normalizePair(idA: string, idB: string): [string, string] {
 
 @Injectable()
 export class FriendsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly blocks: BlocksService,
+  ) {}
 
   async sendRequest(
     requesterId: string,
@@ -36,6 +40,16 @@ export class FriendsService {
     if (addressee.id === requesterId) {
       throw new BadRequestException(
         'You cannot send a friend request to yourself',
+      );
+    }
+
+    const isBlocked = await this.blocks.isBlockedEitherWay(
+      requesterId,
+      addressee.id,
+    );
+    if (isBlocked) {
+      throw new ForbiddenException(
+        'You cannot send a friend request to this user',
       );
     }
 

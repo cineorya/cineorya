@@ -43,6 +43,7 @@ export class RatingsService {
       music: dto.music,
       overall: dto.overall,
       review: dto.review ?? null,
+      containsSpoiler: dto.containsSpoiler ?? false,
     };
 
     const existing = await this.prisma.rating.findUnique({
@@ -162,6 +163,7 @@ export class RatingsService {
         music: dto.music,
         overall: dto.overall,
         review: dto.review,
+        containsSpoiler: dto.containsSpoiler,
       },
     });
 
@@ -214,6 +216,7 @@ export class RatingsService {
       totalPages: Math.max(1, Math.ceil(totalResults / RATINGS_PAGE_SIZE)),
       totalResults,
       results: ratings.map((rating) => ({
+        id: rating.id,
         username: rating.user.username,
         avatarUrl: rating.user.avatarUrl,
         plot: rating.plot,
@@ -222,6 +225,7 @@ export class RatingsService {
         music: rating.music,
         overall: rating.overall,
         review: rating.review,
+        containsSpoiler: rating.containsSpoiler,
         createdAt: rating.createdAt,
       })),
     };
@@ -283,6 +287,7 @@ export class RatingsService {
       music: number;
       overall: number;
       review: string | null;
+      containsSpoiler: boolean;
       createdAt: Date;
       updatedAt: Date;
     },
@@ -300,6 +305,7 @@ export class RatingsService {
       music: rating.music,
       overall: rating.overall,
       review: rating.review,
+      containsSpoiler: rating.containsSpoiler,
       createdAt: rating.createdAt,
       updatedAt: rating.updatedAt,
     };

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { FriendshipStatus } from '@prisma/client';
+import { BlocksService } from '../blocks/blocks.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { FriendsService } from './friends.service';
 
@@ -41,6 +42,7 @@ describe('FriendsService', () => {
       delete: jest.Mock;
     };
   };
+  let blocks: { isBlockedEitherWay: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
@@ -53,9 +55,14 @@ describe('FriendsService', () => {
         delete: jest.fn(),
       },
     };
+    blocks = { isBlockedEitherWay: jest.fn().mockResolvedValue(false) };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [FriendsService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        FriendsService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: BlocksService, useValue: blocks },
+      ],
     }).compile();
 
     service = module.get(FriendsService);
@@ -76,6 +83,16 @@ describe('FriendsService', () => {
       await expect(service.sendRequest('user-1', 'jane')).rejects.toThrow(
         BadRequestException,
       );
+    });
+
+    it('throws ForbiddenException when either user has blocked the other', async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUser({ id: 'user-2' }));
+      blocks.isBlockedEitherWay.mockResolvedValue(true);
+
+      await expect(service.sendRequest('user-1', 'jane')).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.friendship.create).not.toHaveBeenCalled();
     });
 
     it('creates a PENDING friendship normalized by (userAId, userBId)', async () => {

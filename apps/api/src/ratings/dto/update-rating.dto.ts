@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -42,4 +43,8 @@ export class UpdateRatingDto {
   @IsString()
   @MaxLength(2000)
   review?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  containsSpoiler?: boolean;
 }

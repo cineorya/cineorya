@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Req,
   Res,
@@ -11,13 +12,24 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { AccessTokenPayload } from './types/jwt-payload.interface';
 import { parseDurationToMs } from './utils/duration';
+
+// Stricter-than-global rate limits for abuse-sensitive auth endpoints. The
+// global default (set in AppModule) is generous for normal API traffic;
+// these override it specifically for brute-force-able routes.
+const AUTH_THROTTLE = { default: { limit: 5, ttl: 60_000 } }; // 5 / minute
+const REFRESH_THROTTLE = { default: { limit: 10, ttl: 60_000 } }; // 10 / minute
+const PASSWORD_RESET_THROTTLE = { default: { limit: 5, ttl: 60 * 60_000 } }; // 5 / hour
 
 interface AuthenticatedRequest extends Request {
   user: AccessTokenPayload;
@@ -33,6 +45,7 @@ export class AuthController {
     private readonly configService: ConfigService,
   ) {}
 
+  @Throttle(AUTH_THROTTLE)
   @Post('register')
   async register(
     @Body() dto: RegisterDto,
@@ -44,6 +57,7 @@ export class AuthController {
     return { user, accessToken };
   }
 
+  @Throttle(AUTH_THROTTLE)
   @Post('login')
   async login(
     @Body() dto: LoginDto,
@@ -55,6 +69,7 @@ export class AuthController {
     return { user, accessToken };
   }
 
+  @Throttle(REFRESH_THROTTLE)
   @Post('refresh')
   async refresh(
     @Req() req: AuthenticatedRequest,
@@ -87,6 +102,32 @@ export class AuthController {
   @Get('me')
   me(@Req() req: AuthenticatedRequest) {
     return this.authService.getCurrentUser(req.user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Throttle(AUTH_THROTTLE)
+  @Patch('change-password')
+  changePassword(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.authService.changePassword(
+      req.user.sub,
+      dto.currentPassword,
+      dto.newPassword,
+    );
+  }
+
+  @Throttle(PASSWORD_RESET_THROTTLE)
+  @Post('request-password-reset')
+  requestPasswordReset(@Body() dto: RequestPasswordResetDto) {
+    return this.authService.requestPasswordReset(dto.email);
+  }
+
+  @Throttle(PASSWORD_RESET_THROTTLE)
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto.token, dto.newPassword);
   }
 
   private setRefreshCookie(res: Response, refreshToken: string) {

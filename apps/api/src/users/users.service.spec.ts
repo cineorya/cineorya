@@ -6,6 +6,11 @@ import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { ActivityService } from '../activity/activity.service';
 import { UsersService } from './users.service';
 
+const unlinkMock = jest.fn().mockResolvedValue(undefined);
+jest.mock('fs/promises', () => ({
+  unlink: (...args: unknown[]) => unlinkMock(...args),
+}));
+
 const buildUser = (overrides: Partial<Record<string, unknown>> = {}) => ({
   id: 'user-1',
   email: 'jane@example.com',
@@ -54,6 +59,7 @@ describe('UsersService', () => {
   let activity: { record: jest.Mock };
 
   beforeEach(async () => {
+    unlinkMock.mockClear();
     prisma = {
       user: { findUnique: jest.fn(), update: jest.fn(), findMany: jest.fn() },
       rating: { count: jest.fn(), aggregate: jest.fn(), findMany: jest.fn() },
@@ -196,6 +202,87 @@ describe('UsersService', () => {
           data: expect.objectContaining({ favoriteGenreIds: [878, 18] }),
         }),
       );
+    });
+  });
+
+  describe('updateAvatar', () => {
+    it('sets the new avatarUrl', async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUser({ avatarUrl: null }));
+      prisma.user.update.mockResolvedValue(
+        buildUser({ avatarUrl: 'http://localhost:3001/uploads/avatars/new.png' }),
+      );
+
+      const result = await service.updateAvatar(
+        'user-1',
+        'http://localhost:3001/uploads/avatars/new.png',
+      );
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: { avatarUrl: 'http://localhost:3001/uploads/avatars/new.png' },
+      });
+      expect(result.avatarUrl).toBe('http://localhost:3001/uploads/avatars/new.png');
+    });
+
+    it('deletes the previous local avatar file when replacing one of our own uploads', async () => {
+      prisma.user.findUnique.mockResolvedValue(
+        buildUser({ avatarUrl: 'http://localhost:3001/uploads/avatars/old.png' }),
+      );
+      prisma.user.update.mockResolvedValue(
+        buildUser({ avatarUrl: 'http://localhost:3001/uploads/avatars/new.png' }),
+      );
+
+      await service.updateAvatar('user-1', 'http://localhost:3001/uploads/avatars/new.png');
+
+      expect(unlinkMock).toHaveBeenCalledTimes(1);
+      expect(unlinkMock.mock.calls[0][0]).toContain('old.png');
+    });
+
+    it('does not try to delete an external (non-local) previous avatar URL', async () => {
+      prisma.user.findUnique.mockResolvedValue(
+        buildUser({ avatarUrl: 'https://example.com/avatar.png' }),
+      );
+      prisma.user.update.mockResolvedValue(
+        buildUser({ avatarUrl: 'http://localhost:3001/uploads/avatars/new.png' }),
+      );
+
+      await service.updateAvatar('user-1', 'http://localhost:3001/uploads/avatars/new.png');
+
+      expect(unlinkMock).not.toHaveBeenCalled();
+    });
+
+    it('does not try to delete anything when there was no previous avatar', async () => {
+      prisma.user.findUnique.mockResolvedValue(buildUser({ avatarUrl: null }));
+      prisma.user.update.mockResolvedValue(
+        buildUser({ avatarUrl: 'http://localhost:3001/uploads/avatars/new.png' }),
+      );
+
+      await service.updateAvatar('user-1', 'http://localhost:3001/uploads/avatars/new.png');
+
+      expect(unlinkMock).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException when the user no longer exists', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.updateAvatar('missing', 'http://localhost:3001/uploads/avatars/new.png'),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('does not fail the request when deleting the old file errors', async () => {
+      prisma.user.findUnique.mockResolvedValue(
+        buildUser({ avatarUrl: 'http://localhost:3001/uploads/avatars/old.png' }),
+      );
+      prisma.user.update.mockResolvedValue(
+        buildUser({ avatarUrl: 'http://localhost:3001/uploads/avatars/new.png' }),
+      );
+      unlinkMock.mockRejectedValueOnce(new Error('ENOENT'));
+
+      await expect(
+        service.updateAvatar('user-1', 'http://localhost:3001/uploads/avatars/new.png'),
+      ).resolves.toMatchObject({ avatarUrl: 'http://localhost:3001/uploads/avatars/new.png' });
     });
   });
 

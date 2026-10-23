@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   UnauthorizedException,
@@ -7,7 +8,8 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
-import { createHash, randomUUID, timingSafeEqual } from 'crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
+import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -17,6 +19,8 @@ import {
 } from './types/jwt-payload.interface';
 
 const PASSWORD_SALT_ROUNDS = 10;
+const PASSWORD_RESET_TOKEN_BYTES = 32;
+const PASSWORD_RESET_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 @Injectable()
 export class AuthService {
@@ -24,6 +28,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly mailService: MailService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -127,6 +132,108 @@ export class AuthService {
     return this.sanitizeUser(user);
   }
 
+  /**
+   * Always returns the same generic message regardless of whether the email
+   * is registered — a different response (or timing) here would let an
+   * attacker enumerate valid accounts, which is exactly what this guards
+   * against. The actual reset link is only ever "sent" (logged, see
+   * MailService) when an account genuinely exists.
+   */
+  async requestPasswordReset(email: string): Promise<{ message: string }> {
+    const genericResponse = {
+      message: 'If an account with that email exists, a password reset link has been sent.',
+    };
+
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      return genericResponse;
+    }
+
+    const token = randomBytes(PASSWORD_RESET_TOKEN_BYTES).toString('hex');
+    const tokenHash = this.hashToken(token);
+    const expiresAt = new Date(Date.now() + PASSWORD_RESET_TOKEN_TTL_MS);
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordResetTokenHash: tokenHash,
+        passwordResetTokenExpiresAt: expiresAt,
+      },
+    });
+
+    const webAppUrl =
+      this.configService.get<string>('WEB_APP_URL') ?? 'http://localhost:3000';
+    const resetUrl = `${webAppUrl}/reset-password?token=${token}`;
+    await this.mailService.sendPasswordResetEmail(user.email, resetUrl);
+
+    return genericResponse;
+  }
+
+  /** Changing the password (from an authenticated session) also invalidates
+   * any OTHER active session — same reasoning as a forgot-password reset. */
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<{ message: string }> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new UnauthorizedException('User no longer exists');
+    }
+
+    const currentMatches = await bcrypt.compare(
+      currentPassword,
+      user.passwordHash,
+    );
+    if (!currentMatches) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, PASSWORD_SALT_ROUNDS);
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash, refreshTokenHash: null },
+    });
+
+    return { message: 'Password changed successfully.' };
+  }
+
+  async resetPassword(
+    token: string,
+    newPassword: string,
+  ): Promise<{ message: string }> {
+    const tokenHash = this.hashToken(token);
+
+    const user = await this.prisma.user.findFirst({
+      where: { passwordResetTokenHash: tokenHash },
+    });
+
+    if (
+      !user ||
+      !user.passwordResetTokenExpiresAt ||
+      user.passwordResetTokenExpiresAt < new Date()
+    ) {
+      throw new BadRequestException('Invalid or expired reset token');
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, PASSWORD_SALT_ROUNDS);
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        passwordResetTokenHash: null,
+        passwordResetTokenExpiresAt: null,
+        // Resetting the password invalidates any existing session — every
+        // device must log in again with the new password.
+        refreshTokenHash: null,
+      },
+    });
+
+    return { message: 'Password has been reset successfully.' };
+  }
+
   private async issueTokens(userId: string, email: string, role: Role) {
     const accessPayload: AccessTokenPayload = { sub: userId, email, role };
     const refreshPayload: RefreshTokenPayload = {
@@ -160,7 +267,14 @@ export class AuthService {
   // unlike passwords, they don't need bcrypt's slow, salted hashing, and
   // bcrypt would silently truncate them at 72 bytes, making rotation unsafe.
   private hashRefreshToken(refreshToken: string): string {
-    return createHash('sha256').update(refreshToken).digest('hex');
+    return this.hashToken(refreshToken);
+  }
+
+  // Shared by refresh tokens and password reset tokens: both are
+  // high-entropy, server-generated, single-use secrets — a fast SHA-256
+  // digest is appropriate (unlike passwords, no slow/salted hashing needed).
+  private hashToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
   }
 
   private refreshTokenMatchesHash(refreshToken: string, storedHash: string) {

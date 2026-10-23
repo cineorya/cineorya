@@ -6,6 +6,8 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { ProfileView } from '@/components/profile/profile-view';
 import { FriendActionButton } from '@/components/friends/friend-action-button';
+import { BlockButton } from '@/components/users/block-button';
+import { ReportButton } from '@/components/report/report-button';
 import { ErrorState } from '@/components/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -60,7 +62,14 @@ export default function PublicProfilePage() {
       recentlyWatched={data.recentlyWatched}
       headerActions={
         isAuthenticated && !isOwnProfile ? (
-          <FriendActionButton username={data.user.username} />
+          <div className="flex items-center gap-2">
+            <FriendActionButton username={data.user.username} />
+            <BlockButton username={data.user.username} />
+            <ReportButton
+              targetType="USER"
+              reportedUsername={data.user.username}
+            />
+          </div>
         ) : undefined
       }
     />

@@ -19,9 +19,11 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AdminService } from './admin.service';
 import { Roles } from './decorators/roles.decorator';
 import { ImportTitleDto } from './dto/import-title.dto';
+import { ListReportsQueryDto } from './dto/list-reports-query.dto';
 import { ListReviewsQueryDto } from './dto/list-reviews-query.dto';
 import { ListTitlesQueryDto } from './dto/list-titles-query.dto';
 import { ListUsersQueryDto } from './dto/list-users-query.dto';
+import { ResolveReportDto } from './dto/resolve-report.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { UpdateTitleDto } from './dto/update-title.dto';
 import { RolesGuard } from './guards/roles.guard';
@@ -75,6 +77,16 @@ export class AdminController {
   @HttpCode(HttpStatus.NO_CONTENT)
   deleteReview(@Param('ratingId') ratingId: string) {
     return this.admin.deleteReview(ratingId);
+  }
+
+  @Get('reports')
+  listReports(@Query() query: ListReportsQueryDto) {
+    return this.admin.listReports(query);
+  }
+
+  @Patch('reports/:id')
+  resolveReport(@Param('id') id: string, @Body() dto: ResolveReportDto) {
+    return this.admin.resolveReport(id, dto.status);
   }
 
   @Get('titles')

@@ -1,5 +1,27 @@
+'use client';
+
+import { useState } from 'react';
 import { User } from 'lucide-react';
 import { PublicRating } from '@/types/ratings';
+import { ReportButton } from '@/components/report/report-button';
+
+function SpoilerReview({ review }: { review: string }) {
+  const [revealed, setRevealed] = useState(false);
+
+  if (revealed) {
+    return <p className="text-sm text-neutral-300">{review}</p>;
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => setRevealed(true)}
+      className="self-start rounded-md border border-neutral-700 px-2 py-1 text-xs font-medium text-neutral-400 hover:bg-neutral-800 hover:text-white"
+    >
+      Contains spoilers — click to reveal
+    </button>
+  );
+}
 
 export function ReviewsList({ reviews }: { reviews: PublicRating[] }) {
   if (reviews.length === 0) {
@@ -34,14 +56,24 @@ export function ReviewsList({ reviews }: { reviews: PublicRating[] }) {
               <span className="text-sm font-medium text-white">
                 {review.username}
               </span>
-              <span className="flex items-center gap-1 text-sm font-semibold text-red-400">
-                {review.overall}
-                <span className="text-xs text-neutral-500">/10</span>
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="flex items-center gap-1 text-sm font-semibold text-red-400">
+                  {review.overall}
+                  <span className="text-xs text-neutral-500">/10</span>
+                </span>
+                <ReportButton
+                  targetType="REVIEW"
+                  reportedRatingId={review.id}
+                  authorUsername={review.username}
+                />
+              </div>
             </div>
-            {review.review && (
-              <p className="text-sm text-neutral-300">{review.review}</p>
-            )}
+            {review.review &&
+              (review.containsSpoiler ? (
+                <SpoilerReview review={review.review} />
+              ) : (
+                <p className="text-sm text-neutral-300">{review.review}</p>
+              ))}
             <div className="flex flex-wrap gap-3 text-xs text-neutral-500">
               <span>Plot {review.plot}</span>
               <span>Acting {review.acting}</span>

@@ -1,6 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { MediaType, Role } from '@prisma/client';
+import { MediaType, ReportReason, ReportTargetType, Role } from '@prisma/client';
 import { MovieCatalogService } from '../movies/movie-catalog.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminService } from './admin.service';
@@ -72,6 +72,12 @@ describe('AdminService', () => {
     watchlistItem: { count: jest.Mock };
     favoriteMovie: { count: jest.Mock };
     friendship: { count: jest.Mock };
+    report: {
+      findUnique: jest.Mock;
+      findMany: jest.Mock;
+      update: jest.Mock;
+      count: jest.Mock;
+    };
   };
   let movieCatalog: { findOrCreateMovie: jest.Mock };
 
@@ -99,6 +105,12 @@ describe('AdminService', () => {
       watchlistItem: { count: jest.fn() },
       favoriteMovie: { count: jest.fn() },
       friendship: { count: jest.fn() },
+      report: {
+        findUnique: jest.fn(),
+        findMany: jest.fn(),
+        update: jest.fn(),
+        count: jest.fn(),
+      },
     };
     movieCatalog = { findOrCreateMovie: jest.fn() };
 
@@ -480,6 +492,71 @@ describe('AdminService', () => {
       expect(updateArgs.data).not.toHaveProperty('tmdbId');
       expect(updateArgs.data).not.toHaveProperty('mediaType');
       expect(updateArgs.data).not.toHaveProperty('id');
+    });
+  });
+
+  describe('listReports', () => {
+    it('paginates and maps reports against a review', async () => {
+      prisma.report.findMany.mockResolvedValue([
+        {
+          id: 'report-1',
+          targetType: ReportTargetType.REVIEW,
+          reason: ReportReason.SPAM,
+          details: null,
+          status: 'PENDING',
+          createdAt: new Date(),
+          reporter: { username: 'alex' },
+          reportedRating: {
+            id: 'rating-1',
+            review: 'bad review',
+            user: { username: 'jane' },
+          },
+          reportedUser: null,
+        },
+      ]);
+      prisma.report.count.mockResolvedValue(1);
+
+      const result = await service.listReports({ page: 1 });
+
+      expect(result.results[0]).toMatchObject({
+        id: 'report-1',
+        reporter: { username: 'alex' },
+        reportedReview: { ratingId: 'rating-1', review: 'bad review', author: 'jane' },
+        reportedUser: null,
+      });
+    });
+
+    it('filters by status when provided', async () => {
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.report.count.mockResolvedValue(0);
+
+      await service.listReports({ page: 1, status: 'RESOLVED' as never });
+
+      expect(prisma.report.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { status: 'RESOLVED' } }),
+      );
+    });
+  });
+
+  describe('resolveReport', () => {
+    it('throws NotFoundException for an unknown report', async () => {
+      prisma.report.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.resolveReport('missing', 'RESOLVED'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('updates the report status', async () => {
+      prisma.report.findUnique.mockResolvedValue({ id: 'report-1' });
+      prisma.report.update.mockResolvedValue({});
+
+      await service.resolveReport('report-1', 'DISMISSED');
+
+      expect(prisma.report.update).toHaveBeenCalledWith({
+        where: { id: 'report-1' },
+        data: { status: 'DISMISSED' },
+      });
     });
   });
 });

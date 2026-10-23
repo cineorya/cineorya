@@ -47,6 +47,7 @@ export function RatingPanel({
 
   const [scores, setScores] = useState(DEFAULT_SCORES);
   const [review, setReview] = useState('');
+  const [containsSpoiler, setContainsSpoiler] = useState(false);
 
   useEffect(() => {
     // Prefill the form once the user's existing rating arrives asynchronously.
@@ -60,6 +61,7 @@ export function RatingPanel({
         overall: existingRating.overall,
       });
       setReview(existingRating.review ?? '');
+      setContainsSpoiler(existingRating.containsSpoiler);
     }
   }, [existingRating]);
 
@@ -67,11 +69,20 @@ export function RatingPanel({
     queryClient.invalidateQueries({ queryKey: ['my-rating', mediaType, tmdbId] });
     queryClient.invalidateQueries({ queryKey: ['rating-summary', mediaType, tmdbId] });
     queryClient.invalidateQueries({ queryKey: ['public-ratings', mediaType, tmdbId] });
+    // The profile page's Average Rating / recent ratings are derived from
+    // this same data — without this, they'd stay stale until a hard refresh.
+    queryClient.invalidateQueries({ queryKey: ['public-profile'] });
   };
 
   const saveMutation = useMutation({
     mutationFn: () =>
-      api.rate({ tmdbId, mediaType, review: review.trim() || undefined, ...scores }),
+      api.rate({
+        tmdbId,
+        mediaType,
+        review: review.trim() || undefined,
+        containsSpoiler,
+        ...scores,
+      }),
     onSuccess: () => {
       invalidateRatingQueries();
       setIsOpen(false);
@@ -82,6 +93,7 @@ export function RatingPanel({
     mutationFn: () =>
       api.updateRating(existingRating!.id, {
         review: review.trim() || undefined,
+        containsSpoiler,
         ...scores,
       }),
     onSuccess: () => {
@@ -95,6 +107,7 @@ export function RatingPanel({
     onSuccess: () => {
       setScores(DEFAULT_SCORES);
       setReview('');
+      setContainsSpoiler(false);
       invalidateRatingQueries();
       setIsOpen(false);
     },
@@ -169,6 +182,17 @@ export function RatingPanel({
             rows={3}
             className="w-full rounded-md border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-red-500"
           />
+
+          <label className="flex items-center gap-2 text-sm text-neutral-300">
+            <input
+              type="checkbox"
+              checked={containsSpoiler}
+              onChange={(e) => setContainsSpoiler(e.target.checked)}
+              disabled={isSaving}
+              className="h-4 w-4 rounded border-neutral-700 bg-neutral-950 text-red-600 focus:ring-red-500"
+            />
+            This review contains spoilers
+          </label>
 
           {mutationError && (
             <p className="text-sm text-red-400">

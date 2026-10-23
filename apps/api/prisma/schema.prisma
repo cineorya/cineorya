@@ -47,12 +47,35 @@ enum NotificationType {
   FRIEND_WATCHED_TITLE
 }
 
+enum ReportTargetType {
+  REVIEW
+  USER
+}
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  SPOILER
+  INAPPROPRIATE
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  RESOLVED
+  DISMISSED
+}
+
 model User {
   id               String   @id @default(uuid())
   email            String   @unique
   username         String   @unique
   passwordHash     String
   refreshTokenHash String?
+  // Forgot-password flow: a hashed, single-use, time-limited token — same
+  // hash-and-compare pattern as refreshTokenHash, never stored in plaintext.
+  passwordResetTokenHash      String?
+  passwordResetTokenExpiresAt DateTime?
   avatarUrl        String?
   role             Role     @default(USER)
   favoriteGenreIds Int[]    @default([])
@@ -72,6 +95,12 @@ model User {
   // notification — two distinct relations on the same model.
   notifications        Notification[] @relation("NotificationUser")
   triggeredNotifications Notification[] @relation("NotificationActor")
+
+  blocksMade    Block[] @relation("BlockBlocker")
+  blockedByUser Block[] @relation("BlockBlocked")
+
+  reportsFiled   Report[] @relation("ReportReporter")
+  reportsAgainst Report[] @relation("ReportedUser")
 
   @@map("users")
 }
@@ -116,11 +145,16 @@ model Rating {
   music     Int
   overall   Int
   review    String?
+  // Self-reported by the author when writing the review — the review text
+  // is never altered or redacted by this flag, only its display is gated
+  // (client shows a "Show spoiler" reveal) until the viewer opts in.
+  containsSpoiler Boolean @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  reports Report[]
 
   @@unique([userId, movieId])
   // getPublicRatings/getRatingSummary filter by movieId alone and sort by
@@ -231,4 +265,50 @@ model Notification {
 
   @@index([userId, isRead, createdAt])
   @@map("notifications")
+}
+
+// One-directional: A blocking B says nothing about whether B has blocked A.
+// Effects are enforced in BlocksService (removes any existing friendship,
+// forbids new friend requests in either direction) — this table is just the
+// durable "who blocked whom" fact.
+model Block {
+  id        String   @id @default(uuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker User @relation("BlockBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@map("blocks")
+}
+
+// A user-filed report against either a Rating's review text or another
+// user's account as a whole — exactly one of reportedRatingId /
+// reportedUserId is set, never both, enforced in ReportsService (Prisma has
+// no portable "exactly one of" constraint). Reviewed by admins via
+// GET/PATCH /admin/reports, independent of the existing review-moderation
+// queue (an admin can delete a review without a report ever being filed,
+// and a report doesn't automatically delete anything).
+model Report {
+  id         String           @id @default(uuid())
+  reporterId String
+  targetType ReportTargetType
+
+  reportedRatingId String?
+  reportedUserId   String?
+
+  reason  ReportReason
+  details String?
+  status  ReportStatus @default(PENDING)
+
+  createdAt DateTime @default(now())
+
+  reporter       User    @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedRating Rating? @relation(fields: [reportedRatingId], references: [id], onDelete: Cascade)
+  reportedUser   User?   @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@map("reports")
 }
