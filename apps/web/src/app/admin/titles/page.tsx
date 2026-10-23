@@ -9,6 +9,7 @@ import { Pagination } from '@/components/pagination';
 import { ErrorState } from '@/components/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { AdminTitle } from '@/types/admin';
 import { cn } from '@/lib/utils';
@@ -59,15 +60,15 @@ function ImportTitleForm() {
         <label className="text-xs text-neutral-500" htmlFor="import-media-type">
           Type
         </label>
-        <select
+        <Select
           id="import-media-type"
           value={mediaType}
           onChange={(e) => setMediaType(e.target.value as 'MOVIE' | 'TV')}
-          className="h-10 rounded-md border border-neutral-700 bg-neutral-900 px-3 text-sm text-neutral-100"
+          className="w-36"
         >
           <option value="MOVIE">Movie</option>
           <option value="TV">TV Show</option>
-        </select>
+        </Select>
       </div>
       <Button type="submit" disabled={!tmdbId || importMutation.isPending}>
         {importMutation.isPending ? 'Importing…' : 'Import from TMDB'}

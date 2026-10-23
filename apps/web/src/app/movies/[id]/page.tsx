@@ -58,22 +58,8 @@ export default function MovieDetailsPage() {
 
   return (
     <div>
-      <div className="relative h-56 w-full overflow-hidden sm:h-80 md:h-96">
-        {data.backdropPath ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={data.backdropPath}
-            alt=""
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <div className="h-full w-full bg-neutral-900" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/70 to-transparent" />
-      </div>
-
-      <div className="mx-auto -mt-24 flex max-w-5xl flex-col gap-6 px-4 sm:-mt-32 sm:flex-row sm:px-6">
-        <div className="w-40 flex-shrink-0 overflow-hidden rounded-lg shadow-xl ring-1 ring-white/10 sm:w-56">
+      <div className="mx-auto mt-8 flex max-w-5xl flex-col gap-6 px-4 sm:flex-row sm:px-6">
+        <div className="aspect-[2/3] w-40 flex-shrink-0 overflow-hidden rounded-lg shadow-xl ring-1 ring-white/10 sm:w-56">
           {data.posterPath ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -167,7 +153,7 @@ export default function MovieDetailsPage() {
       {data.cast.length > 0 && (
         <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
           <h2 className="mb-4 text-xl font-semibold text-white">Cast</h2>
-          <div className="flex gap-4 overflow-x-auto pb-2">
+          <div className="flex gap-4 overflow-x-auto px-1 pb-6 pt-1">
             {data.cast.map((member) => (
               <div
                 key={member.id}

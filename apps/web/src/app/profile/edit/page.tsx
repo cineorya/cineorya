@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { User as UserIcon } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { FormField } from '@/components/auth/form-field';
@@ -12,9 +13,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/error-state';
 import { cn } from '@/lib/utils';
 
+const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024;
+
 export default function EditProfilePage() {
-  const { isAuthenticated, loading: authLoading } = useAuth();
+  const { isAuthenticated, loading: authLoading, refreshSession } = useAuth();
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const profileQuery = useQuery({
     queryKey: ['my-profile'],
@@ -30,6 +35,40 @@ export default function EditProfilePage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [avatarUploadError, setAvatarUploadError] = useState<string | null>(null);
+
+  const avatarUploadMutation = useMutation({
+    mutationFn: (file: File) => api.uploadAvatar(file),
+    onSuccess: async (updated) => {
+      setAvatarUrl(updated.avatarUrl ?? '');
+      setAvatarUploadError(null);
+      queryClient.invalidateQueries({ queryKey: ['my-profile'] });
+      queryClient.invalidateQueries({ queryKey: ['public-profile'] });
+      // Keeps the Header's avatar in sync right away, without a reload.
+      await refreshSession();
+    },
+    onError: (error) => {
+      setAvatarUploadError(
+        error instanceof ApiError ? error.message : 'Failed to upload avatar.',
+      );
+    },
+  });
+
+  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allows re-selecting the same file later
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setAvatarUploadError('Please choose an image file.');
+      return;
+    }
+    if (file.size > MAX_AVATAR_SIZE_BYTES) {
+      setAvatarUploadError('Image must be 5MB or smaller.');
+      return;
+    }
+    avatarUploadMutation.mutate(file);
+  };
 
   useEffect(() => {
     if (profileQuery.data) {
@@ -134,8 +173,44 @@ export default function EditProfilePage() {
           error={fieldErrors.username}
           disabled={isSubmitting}
         />
+        <div className="flex flex-col gap-2">
+          <label className="text-sm font-medium text-neutral-300">Avatar</label>
+          <div className="flex items-center gap-4">
+            <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-800">
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <UserIcon className="h-6 w-6 text-neutral-500" />
+              )}
+            </div>
+            <div className="flex flex-col gap-1">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleFileSelected}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={avatarUploadMutation.isPending}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {avatarUploadMutation.isPending ? 'Uploading…' : 'Upload Photo'}
+              </Button>
+              <span className="text-xs text-neutral-500">JPEG, PNG, WebP or GIF, up to 5MB.</span>
+            </div>
+          </div>
+          {avatarUploadError && (
+            <p className="text-xs text-red-400">{avatarUploadError}</p>
+          )}
+        </div>
+
         <FormField
-          label="Avatar URL"
+          label="Or paste an image URL instead"
           placeholder="https://example.com/avatar.png"
           value={avatarUrl}
           onChange={(e) => setAvatarUrl(e.target.value)}

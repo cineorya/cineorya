@@ -30,6 +30,8 @@ export function FavoriteButton({
     queryClient.invalidateQueries({
       queryKey: ['my-favorite', mediaType, tmdbId],
     });
+    // Profile's favorites list/count would otherwise stay stale.
+    queryClient.invalidateQueries({ queryKey: ['public-profile'] });
   };
 
   const addMutation = useMutation({

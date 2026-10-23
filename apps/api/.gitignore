@@ -1,3 +1,11 @@
 # Keep environment variables out of version control
 .env
 .env.*.local
+
+# User-uploaded files (avatars) — local disk storage, never committed.
+# Git won't recurse into an ignored directory to find negated files, so the
+# subdirectory itself must be explicitly un-ignored before its contents.
+uploads/*
+!uploads/avatars/
+uploads/avatars/*
+!uploads/avatars/.gitkeep

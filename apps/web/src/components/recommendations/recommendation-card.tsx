@@ -12,9 +12,11 @@ function getYear(releaseDate: string | null): string {
 export function RecommendationCard({
   item,
   className,
+  showReasons = true,
 }: {
   item: RecommendationItem;
   className?: string;
+  showReasons?: boolean;
 }) {
   const href = `/${item.mediaType === 'MOVIE' ? 'movies' : 'tv'}/${item.tmdbId}`;
 
@@ -46,7 +48,7 @@ export function RecommendationCard({
             </span>
           )}
         </div>
-        {item.recommendation.reasons.length > 0 && (
+        {showReasons && item.recommendation.reasons.length > 0 && (
           <ul className="flex flex-col gap-0.5">
             {item.recommendation.reasons.slice(0, 2).map((reason) => (
               <li key={reason} className="truncate text-xs text-red-400/90">

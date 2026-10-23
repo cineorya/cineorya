@@ -11,6 +11,7 @@ import { Pagination } from '@/components/pagination';
 import { ErrorState } from '@/components/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { AdminUserSummary } from '@/types/admin';
 import { Role } from '@/types/auth';
@@ -67,15 +68,15 @@ function UserRow({ user, currentUserId }: { user: AdminUserSummary; currentUserI
       </td>
       <td className="p-3 text-sm text-neutral-400">{user.email}</td>
       <td className="p-3">
-        <select
+        <Select
           value={user.role}
           disabled={isSelf || roleMutation.isPending}
           onChange={(e) => roleMutation.mutate(e.target.value as Role)}
-          className="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100 disabled:opacity-50"
+          className="h-8 py-1"
         >
           <option value="USER">USER</option>
           <option value="ADMIN">ADMIN</option>
-        </select>
+        </Select>
       </td>
       <td className="p-3 text-sm text-neutral-400">
         {new Date(user.createdAt).toLocaleDateString()}
@@ -128,18 +129,17 @@ function AdminUsersContent() {
             setPage(1);
           }}
         />
-        <select
+        <Select
           value={role}
           onChange={(e) => {
             setRole(e.target.value as Role | '');
             setPage(1);
           }}
-          className="rounded-md border border-neutral-700 bg-neutral-900 px-3 text-sm text-neutral-100"
         >
           <option value="">All roles</option>
           <option value="USER">USER</option>
           <option value="ADMIN">ADMIN</option>
-        </select>
+        </Select>
       </div>
 
       {usersQuery.isLoading && <Skeleton className="h-64 w-full" />}

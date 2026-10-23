@@ -50,12 +50,13 @@ function RecommendationsSection() {
       )}
 
       {query.data && query.data.results.length > 0 && (
-        <div className="flex gap-4 overflow-x-auto pb-2">
+        <div className="flex gap-4 overflow-x-auto px-1 pb-6 pt-1">
           {query.data.results.map((item) => (
             <RecommendationCard
               key={`${item.mediaType}-${item.tmdbId}`}
               item={item}
               className="w-40 flex-shrink-0 sm:w-48"
+              showReasons={false}
             />
           ))}
         </div>

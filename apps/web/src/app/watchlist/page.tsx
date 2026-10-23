@@ -91,46 +91,52 @@ export default function WatchlistPage() {
     );
   }
 
+  const isUnfiltered = status === 'ALL' && mediaType === 'ALL';
+  const isCompletelyEmpty =
+    watchlistQuery.data?.results.length === 0 && isUnfiltered;
+
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6">
       <h1 className="text-2xl font-bold text-white">Your Watchlist</h1>
 
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap gap-2">
-          {STATUS_TABS.map((tab) => (
-            <button
-              key={tab.value}
-              type="button"
-              onClick={() => handleStatusChange(tab.value)}
-              className={cn(
-                'rounded-full px-3 py-1.5 text-sm font-medium transition-colors',
-                status === tab.value
-                  ? 'bg-red-600 text-white'
-                  : 'bg-neutral-800 text-neutral-400 hover:text-white',
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
+      {!isCompletelyEmpty && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-2">
+            {STATUS_TABS.map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                onClick={() => handleStatusChange(tab.value)}
+                className={cn(
+                  'rounded-full px-3 py-1.5 text-sm font-medium transition-colors',
+                  status === tab.value
+                    ? 'bg-red-600 text-white'
+                    : 'bg-neutral-800 text-neutral-400 hover:text-white',
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {MEDIA_TABS.map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                onClick={() => handleMediaTypeChange(tab.value)}
+                className={cn(
+                  'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                  mediaType === tab.value
+                    ? 'border-red-500 text-white'
+                    : 'border-neutral-700 text-neutral-500 hover:text-white',
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {MEDIA_TABS.map((tab) => (
-            <button
-              key={tab.value}
-              type="button"
-              onClick={() => handleMediaTypeChange(tab.value)}
-              className={cn(
-                'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                mediaType === tab.value
-                  ? 'border-red-500 text-white'
-                  : 'border-neutral-700 text-neutral-500 hover:text-white',
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      )}
 
       {watchlistQuery.isLoading && <GridSkeleton />}
 
@@ -138,11 +144,25 @@ export default function WatchlistPage() {
         <ErrorState message="Failed to load your watchlist." />
       )}
 
-      {watchlistQuery.data && watchlistQuery.data.results.length === 0 && (
-        <p className="py-16 text-center text-neutral-500">
-          Your watchlist is empty.
-        </p>
+      {isCompletelyEmpty && (
+        <div className="flex flex-col items-center gap-4 py-16 text-center">
+          <p className="text-neutral-500">Your watchlist is empty.</p>
+          <Link
+            href="/movies"
+            className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-500"
+          >
+            Browse Movies
+          </Link>
+        </div>
       )}
+
+      {watchlistQuery.data &&
+        watchlistQuery.data.results.length === 0 &&
+        !isUnfiltered && (
+          <p className="py-16 text-center text-neutral-500">
+            No titles match these filters.
+          </p>
+        )}
 
       {watchlistQuery.data && watchlistQuery.data.results.length > 0 && (
         <>

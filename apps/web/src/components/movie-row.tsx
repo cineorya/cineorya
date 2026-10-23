@@ -35,7 +35,7 @@ export function MovieRow({
   return (
     <section>
       <h2 className="mb-4 text-xl font-semibold text-white">{title}</h2>
-      <div className="flex gap-4 overflow-x-auto pb-2">
+      <div className="flex gap-4 overflow-x-auto px-1 pb-6 pt-1">
         {cards.map((card) => (
           <MovieCard
             key={`${card.mediaType}-${card.tmdbId}`}

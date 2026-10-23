@@ -55,6 +55,9 @@ export function WatchlistPanel({
       queryKey: ['watchlist-item', mediaType, tmdbId],
     });
     queryClient.invalidateQueries({ queryKey: ['watchlist'] });
+    // Profile's watched/watching/planned counts and "recently watched" list
+    // are derived from this same data.
+    queryClient.invalidateQueries({ queryKey: ['public-profile'] });
   };
 
   const saveMutation = useMutation({

@@ -7,6 +7,10 @@ import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { AppNotification } from '@/types/notifications';
 import { cn } from '@/lib/utils';
+import {
+  markNotificationReadInCache,
+  removeNotificationFromCache,
+} from '@/lib/notifications-cache';
 
 function formatRelativeTime(isoDate: string): string {
   const date = new Date(isoDate);
@@ -72,27 +76,48 @@ export function NotificationItem({
 }) {
   const queryClient = useQueryClient();
 
-  const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ['notifications'] });
+  // Friends/friend-requests change rarely enough that a normal
+  // invalidate+refetch is fine for them. The notification itself is patched
+  // directly in the cache (see notifications-cache.ts) so the click feels
+  // instant instead of waiting on a second network round-trip.
+  const invalidateFriendData = () => {
     queryClient.invalidateQueries({ queryKey: ['friends'] });
     queryClient.invalidateQueries({ queryKey: ['friend-requests'] });
   };
 
   const markReadMutation = useMutation({
     mutationFn: () => api.markNotificationRead(notification.id),
-    onSuccess: invalidate,
+    onSuccess: () => markNotificationReadInCache(queryClient, notification.id),
   });
   const deleteMutation = useMutation({
     mutationFn: () => api.deleteNotification(notification.id),
-    onSuccess: invalidate,
+    onSuccess: () => removeNotificationFromCache(queryClient, notification.id),
   });
+  // Responding to a friend request is itself a clear "I've seen this" signal,
+  // so it also marks the notification read — no separate click needed.
   const acceptMutation = useMutation({
-    mutationFn: () => api.acceptFriendRequest(friendshipId as string),
-    onSuccess: invalidate,
+    mutationFn: async () => {
+      await api.acceptFriendRequest(friendshipId as string);
+      if (!notification.isRead) {
+        await api.markNotificationRead(notification.id);
+      }
+    },
+    onSuccess: () => {
+      markNotificationReadInCache(queryClient, notification.id);
+      invalidateFriendData();
+    },
   });
   const rejectMutation = useMutation({
-    mutationFn: () => api.rejectFriendRequest(friendshipId as string),
-    onSuccess: invalidate,
+    mutationFn: async () => {
+      await api.rejectFriendRequest(friendshipId as string);
+      if (!notification.isRead) {
+        await api.markNotificationRead(notification.id);
+      }
+    },
+    onSuccess: () => {
+      markNotificationReadInCache(queryClient, notification.id);
+      invalidateFriendData();
+    },
   });
 
   const busy =
@@ -101,10 +126,13 @@ export function NotificationItem({
     acceptMutation.isPending ||
     rejectMutation.isPending;
 
+  const showMarkReadButton =
+    !notification.isRead && !(notification.type === 'FRIEND_REQUEST' && isPendingFriendRequest);
+
   return (
     <div
       className={cn(
-        'flex items-start gap-3 rounded-lg border p-3',
+        'flex items-center gap-3 rounded-lg border p-3',
         notification.isRead
           ? 'border-neutral-800 bg-neutral-900/40'
           : 'border-red-900/50 bg-red-950/10',
@@ -152,7 +180,7 @@ export function NotificationItem({
       </div>
 
       <div className="flex flex-shrink-0 gap-1">
-        {!notification.isRead && (
+        {showMarkReadButton && (
           <button
             type="button"
             title="Mark as read"

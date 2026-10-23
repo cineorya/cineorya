@@ -2,72 +2,63 @@ import Link from 'next/link';
 import { User as UserIcon } from 'lucide-react';
 import { FeedItem } from '@/types/feed';
 
-function describeActivity(item: FeedItem): React.ReactNode {
+function actionLabel(item: FeedItem): string {
   switch (item.type) {
     case 'RATED_TITLE':
-      return (
-        <>
-          rated <strong className="font-semibold text-white">{item.title.title}</strong>{' '}
-          {item.ratingValue}/10
-        </>
-      );
+      return `Rated ${item.ratingValue}/10`;
     case 'ADDED_TO_WATCHLIST':
-      return (
-        <>
-          added <strong className="font-semibold text-white">{item.title.title}</strong> to
-          their watchlist
-        </>
-      );
+      return 'Added to watchlist';
     case 'STARTED_WATCHING':
-      return (
-        <>
-          started watching{' '}
-          <strong className="font-semibold text-white">{item.title.title}</strong>
-        </>
-      );
+      return 'Watching';
     case 'WATCHED_TITLE':
-      return (
-        <>
-          watched <strong className="font-semibold text-white">{item.title.title}</strong>
-        </>
-      );
+      return 'Watched';
     case 'FAVORITED_TITLE':
-      return (
-        <>
-          favorited <strong className="font-semibold text-white">{item.title.title}</strong>
-        </>
-      );
+      return 'Favorited';
     default:
-      return null;
+      return '';
   }
 }
 
-function formatRelativeTime(isoDate: string): string {
-  const date = new Date(isoDate);
-  const diffMs = Date.now() - date.getTime();
-  const diffMinutes = Math.floor(diffMs / 60_000);
-
-  if (diffMinutes < 1) return 'just now';
-  if (diffMinutes < 60) return `${diffMinutes}m ago`;
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `${diffDays}d ago`;
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
+// Poster-first cards ("what your friends are watching"), matching the look
+// of the other home-page rows (Recommended, Trending, Popular) — rather
+// than a sentence-per-row activity list.
 export function FriendsActivityFeed({ items }: { items: FeedItem[] }) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex gap-4 overflow-x-auto px-1 pb-6 pt-1">
       {items.map((item) => {
         const href = `/${item.title.mediaType === 'MOVIE' ? 'movies' : 'tv'}/${item.title.tmdbId}`;
+
         return (
-          <div
-            key={item.id}
-            className="flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 p-3"
-          >
-            <Link href={`/users/${item.user.username}`} className="flex-shrink-0">
-              <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-neutral-800">
+          <div key={item.id} className="flex w-40 flex-shrink-0 flex-col gap-2 sm:w-48">
+            <Link
+              href={href}
+              className="group relative block aspect-[2/3] w-full overflow-hidden rounded-lg bg-neutral-800 ring-1 ring-white/5 transition hover:ring-red-500/60"
+            >
+              {item.title.posterPath ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={item.title.posterPath}
+                  alt={item.title.title}
+                  className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+                  loading="lazy"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center p-2 text-center text-xs text-neutral-500">
+                  {item.title.title}
+                </div>
+              )}
+            </Link>
+
+            <Link href={href} className="truncate text-sm font-medium text-neutral-100 hover:text-white">
+              {item.title.title}
+            </Link>
+            <p className="text-xs text-red-400/90">{actionLabel(item)}</p>
+
+            <Link
+              href={`/users/${item.user.username}`}
+              className="flex items-center gap-1.5 text-xs text-neutral-400 hover:text-white"
+            >
+              <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-800">
                 {item.user.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -76,35 +67,12 @@ export function FriendsActivityFeed({ items }: { items: FeedItem[] }) {
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <UserIcon className="h-4 w-4 text-neutral-500" />
+                  <UserIcon className="h-3 w-3 text-neutral-500" />
                 )}
-              </div>
-            </Link>
-
-            <div className="flex flex-1 flex-col gap-0.5 text-sm text-neutral-300">
-              <p>
-                <Link
-                  href={`/users/${item.user.username}`}
-                  className="font-medium text-neutral-100 hover:text-white"
-                >
-                  {item.user.username}
-                </Link>{' '}
-                {describeActivity(item)}
-              </p>
-              <span className="text-xs text-neutral-500">
-                {formatRelativeTime(item.createdAt)}
               </span>
-            </div>
-
-            <Link href={href} className="h-14 w-10 flex-shrink-0 overflow-hidden rounded bg-neutral-800">
-              {item.title.posterPath && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={item.title.posterPath}
-                  alt={item.title.title}
-                  className="h-full w-full object-cover"
-                />
-              )}
+              <span className="truncate font-medium text-neutral-300">
+                {item.user.username}
+              </span>
             </Link>
           </div>
         );

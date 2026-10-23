@@ -10,6 +10,7 @@ import { Pagination } from '@/components/pagination';
 import { ErrorState } from '@/components/error-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { markAllNotificationsReadInCache } from '@/lib/notifications-cache';
 
 export default function NotificationsPage() {
   const { isAuthenticated, loading: authLoading } = useAuth();
@@ -33,9 +34,7 @@ export default function NotificationsPage() {
 
   const markAllReadMutation = useMutation({
     mutationFn: api.markAllNotificationsRead,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications'] });
-    },
+    onSuccess: () => markAllNotificationsReadInCache(queryClient),
   });
 
   if (authLoading) {
