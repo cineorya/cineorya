@@ -158,4 +158,17 @@ describe('Auth (e2e)', () => {
     );
     expect(cookie).toContain(`${REFRESH_COOKIE_NAME}=`);
   });
+
+  it('rate-limits repeated login attempts (brute-force protection)', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 10; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const res = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email, password: 'definitely-wrong' });
+      statuses.push(res.status);
+    }
+
+    expect(statuses).toContain(429);
+  });
 });

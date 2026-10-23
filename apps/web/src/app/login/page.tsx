@@ -91,15 +91,23 @@ function LoginForm() {
           error={fieldErrors.email}
           disabled={isSubmitting}
         />
-        <FormField
-          label="Password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          error={fieldErrors.password}
-          disabled={isSubmitting}
-        />
+        <div className="flex flex-col gap-1.5">
+          <FormField
+            label="Password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            error={fieldErrors.password}
+            disabled={isSubmitting}
+          />
+          <Link
+            href="/forgot-password"
+            className="self-end text-xs text-neutral-400 hover:text-white"
+          >
+            Forgot password?
+          </Link>
+        </div>
 
         {formError && <p className="text-sm text-red-400">{formError}</p>}
 

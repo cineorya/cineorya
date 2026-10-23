@@ -6,6 +6,7 @@ Cineorya — веб-платформа для каталогизации, пои
 ## Основная функциональность
 
 - регистрация и авторизация пользователей (JWT + refresh token);
+- сброс забытого пароля по email-ссылке;
 - профили пользователей;
 - каталог фильмов и сериалов (данные из TMDB API);
 - поиск и фильтрация;
@@ -25,6 +26,7 @@ Cineorya — веб-платформа для каталогизации, пои
 **Backend:** Node.js, NestJS, TypeScript, REST API
 **БД:** PostgreSQL, Prisma ORM
 **Авторизация:** JWT, refresh token, Passport.js, bcrypt
+**Безопасность:** Helmet (security headers), rate limiting (`@nestjs/throttler`)
 **Данные о фильмах:** TMDB API
 **Инфраструктура:** Redis, Swagger/OpenAPI, Docker/Docker Compose, Jest, Playwright
 
@@ -161,6 +163,45 @@ pnpm build
 pnpm test
 pnpm test:e2e
 ```
+
+## Безопасность
+
+### Rate limiting
+
+Все эндпоинты защищены глобальным rate limiting (`@nestjs/throttler`, 120 запросов/мин
+на IP по умолчанию). Чувствительные к брутфорсу auth-эндпоинты имеют более строгие лимиты:
+
+- `POST /auth/login`, `POST /auth/register` — 5 запросов/мин;
+- `POST /auth/refresh` — 10 запросов/мин;
+- `POST /auth/request-password-reset`, `POST /auth/reset-password` — 5 запросов/час.
+
+При превышении лимита API возвращает `429 Too Many Requests`.
+
+### Security headers
+
+Подключён [Helmet](https://helmetjs.github.io/) (`X-Content-Type-Options`,
+`X-Frame-Options`, `Strict-Transport-Security` и т.д.). CSP отключён намеренно —
+API не отдаёт HTML, только JSON и статику из `/uploads`.
+
+### Сброс пароля
+
+`POST /auth/request-password-reset` → `POST /auth/reset-password` — полноценный флоу с
+одноразовым токеном (хранится только хеш, TTL 30 минут), который инвалидирует все текущие
+сессии после смены пароля. Ответ на `request-password-reset` всегда одинаков независимо от
+того, существует ли email в системе — так нельзя узнать по ответу API, зарегистрирован ли
+конкретный адрес.
+
+**Важно:** в проекте не настроен реальный email-провайдер (SMTP/SendGrid/Resend и т.п.) —
+это вне scope дипломного проекта. Вместо реальной отправки `MailService`
+(`apps/api/src/mail/mail.service.ts`) логирует ссылку на сброс в консоль backend:
+
+```
+[MailService] [DEV EMAIL] Password reset requested for user@example.com. Reset link: http://localhost:3000/reset-password?token=...
+```
+
+Для production-варианта достаточно заменить реализацию `sendPasswordResetEmail` на вызов
+настоящего провайдера — остальной флоу (генерация токена, хеширование, проверка, инвалидация
+сессий) уже полностью готов и протестирован.
 
 ## Админ-панель
 
