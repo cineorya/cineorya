@@ -1,4 +1,5 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CacheService } from '../cache/cache.service';
 import { DiscoverQueryDto } from './dto/discover-query.dto';
 import { PaginationQueryDto } from './dto/pagination-query.dto';
@@ -46,17 +47,23 @@ export class TmdbController {
     private readonly cache: CacheService,
   ) {}
 
+  @ApiTags('Movies / TV')
   @Get('movies/popular')
   async getPopularMovies(
     @Query() query: PaginationQueryDto,
   ): Promise<PaginatedResult<MovieCard>> {
     const page = query.page ?? 1;
-    return this.cache.getOrSet(`tmdb:movies:popular:${page}`, TTL.POPULAR, async () => {
-      const raw = await this.tmdb.getPopularMovies(page);
-      return toPaginatedResult(raw, raw.results.map(toMovieCard));
-    });
+    return this.cache.getOrSet(
+      `tmdb:movies:popular:${page}`,
+      TTL.POPULAR,
+      async () => {
+        const raw = await this.tmdb.getPopularMovies(page);
+        return toPaginatedResult(raw, raw.results.map(toMovieCard));
+      },
+    );
   }
 
+  @ApiTags('Movies / TV')
   @Get('movies/trending')
   async getTrendingMovies(
     @Query() query: TrendingQueryDto,
@@ -73,25 +80,36 @@ export class TmdbController {
     );
   }
 
+  @ApiTags('Movies / TV')
   @Get('movies/:tmdbId')
   async getMovieDetails(@Param('tmdbId', ParseIntPipe) tmdbId: number) {
-    return this.cache.getOrSet(`tmdb:movie:${tmdbId}`, TTL.DETAILS, async () => {
-      const raw = await this.tmdb.getMovieDetails(tmdbId);
-      return toMovieDetails(raw);
-    });
+    return this.cache.getOrSet(
+      `tmdb:movie:${tmdbId}`,
+      TTL.DETAILS,
+      async () => {
+        const raw = await this.tmdb.getMovieDetails(tmdbId);
+        return toMovieDetails(raw);
+      },
+    );
   }
 
+  @ApiTags('Movies / TV')
   @Get('tv/popular')
   async getPopularTv(
     @Query() query: PaginationQueryDto,
   ): Promise<PaginatedResult<MovieCard>> {
     const page = query.page ?? 1;
-    return this.cache.getOrSet(`tmdb:tv:popular:${page}`, TTL.POPULAR, async () => {
-      const raw = await this.tmdb.getPopularTv(page);
-      return toPaginatedResult(raw, raw.results.map(toTvCard));
-    });
+    return this.cache.getOrSet(
+      `tmdb:tv:popular:${page}`,
+      TTL.POPULAR,
+      async () => {
+        const raw = await this.tmdb.getPopularTv(page);
+        return toPaginatedResult(raw, raw.results.map(toTvCard));
+      },
+    );
   }
 
+  @ApiTags('Movies / TV')
   @Get('tv/:tmdbId')
   async getTvDetails(@Param('tmdbId', ParseIntPipe) tmdbId: number) {
     return this.cache.getOrSet(`tmdb:tv:${tmdbId}`, TTL.DETAILS, async () => {
@@ -100,6 +118,7 @@ export class TmdbController {
     });
   }
 
+  @ApiTags('Movies / TV')
   @Get('search')
   async search(
     @Query() query: SearchQueryDto,
@@ -111,6 +130,7 @@ export class TmdbController {
     return toPaginatedResult(raw, results);
   }
 
+  @ApiTags('People')
   @Get('search/people')
   async searchPeople(
     @Query() query: SearchQueryDto,
@@ -119,14 +139,20 @@ export class TmdbController {
     return toPaginatedResult(raw, raw.results.map(toPersonSearchCard));
   }
 
+  @ApiTags('People')
   @Get('people/:tmdbId')
   async getPersonDetails(@Param('tmdbId', ParseIntPipe) tmdbId: number) {
-    return this.cache.getOrSet(`tmdb:person:${tmdbId}`, TTL.PERSON, async () => {
-      const raw = await this.tmdb.getPersonDetails(tmdbId);
-      return toPersonDetails(raw);
-    });
+    return this.cache.getOrSet(
+      `tmdb:person:${tmdbId}`,
+      TTL.PERSON,
+      async () => {
+        const raw = await this.tmdb.getPersonDetails(tmdbId);
+        return toPersonDetails(raw);
+      },
+    );
   }
 
+  @ApiTags('Movies / TV')
   @Get('discover')
   async discover(
     @Query() query: DiscoverQueryDto,
@@ -148,6 +174,7 @@ export class TmdbController {
     return toPaginatedResult(raw, raw.results.map(toMovieCard));
   }
 
+  @ApiTags('Movies / TV')
   @Get('genres')
   async getGenres() {
     return this.cache.getOrSet('tmdb:genres', TTL.GENRES, async () => {

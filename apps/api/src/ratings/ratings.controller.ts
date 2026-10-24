@@ -13,6 +13,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { MediaType } from '@prisma/client';
 import { Request } from 'express';
 import { AccessTokenPayload } from '../auth/types/jwt-payload.interface';
@@ -27,16 +28,19 @@ interface AuthenticatedRequest extends Request {
   user: AccessTokenPayload;
 }
 
+@ApiTags('Ratings')
 @Controller()
 export class RatingsController {
   constructor(private readonly ratingsService: RatingsService) {}
 
+  @ApiBearerAuth('access-token')
   @UseGuards(JwtAuthGuard)
   @Post('ratings')
   rate(@Req() req: AuthenticatedRequest, @Body() dto: UpsertRatingDto) {
     return this.ratingsService.upsertRating(req.user.sub, dto);
   }
 
+  @ApiBearerAuth('access-token')
   @UseGuards(JwtAuthGuard)
   @Get('ratings/me')
   getMyRatings(@Req() req: AuthenticatedRequest) {
@@ -45,6 +49,7 @@ export class RatingsController {
 
   // tmdbId alone is ambiguous (a movie and a TV show can share the same
   // TMDB id), so the caller must say which one it means via ?mediaType=.
+  @ApiBearerAuth('access-token')
   @UseGuards(JwtAuthGuard)
   @Get('ratings/me/:tmdbId')
   async getMyRatingForMovie(
@@ -60,6 +65,7 @@ export class RatingsController {
     return { rating };
   }
 
+  @ApiBearerAuth('access-token')
   @UseGuards(JwtAuthGuard)
   @Patch('ratings/:id')
   updateRating(
@@ -70,6 +76,7 @@ export class RatingsController {
     return this.ratingsService.updateRating(req.user.sub, id, dto);
   }
 
+  @ApiBearerAuth('access-token')
   @UseGuards(JwtAuthGuard)
   @Delete('ratings/:id')
   @HttpCode(HttpStatus.NO_CONTENT)

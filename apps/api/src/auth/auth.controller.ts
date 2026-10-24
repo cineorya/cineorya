@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
@@ -38,6 +39,7 @@ interface AuthenticatedRequest extends Request {
 export const REFRESH_COOKIE_NAME = 'cineorya_refresh_token';
 const REFRESH_COOKIE_PATH = '/auth';
 
+@ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -86,6 +88,7 @@ export class AuthController {
     return { accessToken };
   }
 
+  @ApiBearerAuth('access-token')
   @UseGuards(JwtAuthGuard)
   @Post('logout')
   @HttpCode(HttpStatus.OK)
@@ -98,12 +101,14 @@ export class AuthController {
     return result;
   }
 
+  @ApiBearerAuth('access-token')
   @UseGuards(JwtAuthGuard)
   @Get('me')
   me(@Req() req: AuthenticatedRequest) {
     return this.authService.getCurrentUser(req.user.sub);
   }
 
+  @ApiBearerAuth('access-token')
   @UseGuards(JwtAuthGuard)
   @Throttle(AUTH_THROTTLE)
   @Patch('change-password')
