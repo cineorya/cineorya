@@ -80,9 +80,13 @@ function FilmographyRow({
             </h3>
           )}
           <div className="flex gap-4 overflow-x-auto px-1 pb-6 pt-1">
-            {credits.acting.map((item) => (
+            {credits.acting.map((item, index) => (
+              // TMDB can genuinely list the same title twice in one
+              // person's cast credits (e.g. two separate talk-show
+              // appearances with different characters/credit ids) — the
+              // index keeps the key unique even then.
               <FilmographyCard
-                key={`acting-${item.mediaType}-${item.tmdbId}`}
+                key={`acting-${index}-${item.mediaType}-${item.tmdbId}`}
                 card={item}
                 subtitle={item.character}
               />
@@ -98,9 +102,9 @@ function FilmographyRow({
             </h3>
           )}
           <div className="flex gap-4 overflow-x-auto px-1 pb-6 pt-1">
-            {credits.crew.map((item) => (
+            {credits.crew.map((item, index) => (
               <FilmographyCard
-                key={`crew-${item.mediaType}-${item.tmdbId}-${item.job}`}
+                key={`crew-${index}-${item.mediaType}-${item.tmdbId}-${item.job}`}
                 card={item}
                 subtitle={item.job}
               />

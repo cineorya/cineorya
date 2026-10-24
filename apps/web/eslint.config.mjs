@@ -12,6 +12,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Playwright browser QA suite — not React/Next.js code, so the
+    // react-hooks ruleset doesn't apply (e.g. Playwright fixtures' `use`
+    // parameter isn't a React Hook, but matches the naming heuristic).
+    "e2e-browser/**",
+    "playwright-report/**",
+    "test-results/**",
   ]),
 ]);
 

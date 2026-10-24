@@ -67,8 +67,17 @@ export function RatingPanel({
 
   const invalidateRatingQueries = () => {
     queryClient.invalidateQueries({ queryKey: ['my-rating', mediaType, tmdbId] });
+    // RatingSection (the "Cineorya Rating" summary + Reviews list below)
+    // queries with a lowercase mediaType ('movie'/'tv', matching the URL
+    // path segment), while this panel's own prop is uppercase ('MOVIE'/
+    // 'TV', matching the Prisma enum) — React Query keys match exactly, so
+    // invalidating only the uppercase key silently misses RatingSection's
+    // cache entirely and it never refreshes until a hard page reload.
+    const lowerMediaType = mediaType.toLowerCase();
     queryClient.invalidateQueries({ queryKey: ['rating-summary', mediaType, tmdbId] });
+    queryClient.invalidateQueries({ queryKey: ['rating-summary', lowerMediaType, tmdbId] });
     queryClient.invalidateQueries({ queryKey: ['public-ratings', mediaType, tmdbId] });
+    queryClient.invalidateQueries({ queryKey: ['public-ratings', lowerMediaType, tmdbId] });
     // The profile page's Average Rating / recent ratings are derived from
     // this same data — without this, they'd stay stale until a hard refresh.
     queryClient.invalidateQueries({ queryKey: ['public-profile'] });

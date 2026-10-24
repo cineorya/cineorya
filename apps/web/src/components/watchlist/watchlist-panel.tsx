@@ -161,10 +161,14 @@ export function WatchlistPanel({
           {mediaType === 'TV' && status === 'WATCHING' && (
             <div className="flex gap-3">
               <div className="flex flex-1 flex-col gap-1.5">
-                <label className="text-xs font-medium text-neutral-400">
+                <label
+                  htmlFor="watchlist-season"
+                  className="text-xs font-medium text-neutral-400"
+                >
                   Season
                 </label>
                 <Input
+                  id="watchlist-season"
                   type="number"
                   min={1}
                   value={season}
@@ -173,10 +177,14 @@ export function WatchlistPanel({
                 />
               </div>
               <div className="flex flex-1 flex-col gap-1.5">
-                <label className="text-xs font-medium text-neutral-400">
+                <label
+                  htmlFor="watchlist-episode"
+                  className="text-xs font-medium text-neutral-400"
+                >
                   Episode
                 </label>
                 <Input
+                  id="watchlist-episode"
                   type="number"
                   min={1}
                   value={episode}
