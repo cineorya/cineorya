@@ -225,3 +225,85 @@ Client и устанавливает `role = ADMIN` для пользовате�
 сессию (`/auth/refresh`, `/auth/me`) — backend всегда проверяет актуальную роль из БД при
 каждом запросе к `/admin/*`, а не роль, записанную в уже выданном access-токене, но
 frontend продолжит показывать старые данные `CurrentUser`, пока сессия не обновится.
+
+## Production-like Docker (локальный production-стенд)
+
+Отдельный от dev-окружения production-ready стек: `web` (Next.js standalone server) →
+`api` (NestJS production build) → `postgres` / `redis`, всё в контейнерах, без
+`pnpm dev` / `nest start --watch` / `next dev`. Файл `docker-compose.prod.yml` —
+**отдельный** от основного `docker-compose.yml` (тот остаётся dev-инструментом для
+`postgres`+`redis` при локальной разработке) и использует собственное имя Compose-проекта
+(`cineorya-prod`), поэтому безопасно поднимать оба стека одновременно без конфликтов
+контейнеров/вольюмов.
+
+### Запуск
+
+```bash
+cp .env.prod.example .env.prod
+# заполните .env.prod реальными значениями — отдельными от dev .env!
+# (случайные POSTGRES_PASSWORD / JWT_ACCESS_SECRET / JWT_REFRESH_SECRET, напр. через
+#  `openssl rand -base64 48`, и свой TMDB_API_TOKEN)
+
+docker compose -f docker-compose.prod.yml --env-file .env.prod up --build -d
+```
+
+Логи:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f
+```
+
+Остановить:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod down
+# добавьте -v, чтобы также удалить вольюмы (postgres data + uploads) —
+# используется только для чистого теста "с нуля", не в обычном workflow.
+```
+
+По умолчанию `web` доступен на `http://localhost:3000`, `api` — на
+`http://localhost:3001` (`/health`, `/uploads/...`); `postgres`/`redis` не публикуются на
+хост и доступны только внутри Docker-сети по DNS-именам `postgres`/`redis`.
+
+`NEXT_PUBLIC_API_URL` вшивается в клиентский бандл на этапе **сборки** образа `web`
+(через `build.args` в `docker-compose.prod.yml`) — это должен быть URL, доступный из
+браузера конечного пользователя, а не Docker-only хостнейм (`http://api:3001` браузер не
+резолвит).
+
+### Чем production-стенд отличается от dev
+
+- `prisma migrate deploy` вместо `prisma migrate dev` — применяет уже существующие
+  миграции, ничего не генерирует и не сидирует автоматически.
+- `SWAGGER_ENABLED=false` по умолчанию — `/docs` и `/docs-json` недоступны (404).
+- Refresh-cookie: `Secure=true` (включается автоматически при `NODE_ENV=production`).
+  Браузеры делают исключение для `localhost` (secure context даже по HTTP), поэтому
+  логин/рефреш работают локально и через настоящий браузер; на реальном домене без HTTPS
+  эта cookie браузером устанавливаться не будет — на проде обязателен TLS.
+- Загруженные аватарки хранятся в отдельном именованном Docker-вольюме
+  (`cineorya_api_uploads`), а не в «эфемерном» слое контейнера — переживают пересборку/
+  рестарт `api`.
+
+## Деплой-чеклист (для будущего реального деплоя)
+
+Этот репозиторий пока **не** деплоится во внешний cloud — ниже список того, что нужно
+будет сделать отдельно, без привязки к конкретному провайдеру:
+
+- [ ] Поднять управляемый PostgreSQL (или self-hosted с бэкапами).
+- [ ] Поднять управляемый Redis (опционально — это только кэш, при его отсутствии API
+      продолжит работать, просто без ускорения каталога).
+- [ ] Настроить персистентное хранилище для аватарок — либо persistent disk под volume
+      `apps/api/uploads`, либо объектное хранилище (S3-совместимое/Cloudinary) — в
+      текущей реализации аватарки хранятся только на локальном диске контейнера.
+- [ ] Выставить все переменные окружения из `.env.prod.example` / `apps/api/.env.example`
+      / `apps/web/.env.example` в реальной среде (без дефолтов и dev-значений).
+- [ ] Указать настоящий `WEB_APP_URL` (для CORS) и настоящий `NEXT_PUBLIC_API_URL`
+      (доступный из браузера).
+- [ ] Сгенерировать новые `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` и пароль Postgres —
+      отдельные от использованных в деве и в этом локальном production-тесте.
+- [ ] Выполнить `prisma migrate deploy` при каждом деплое новой версии схемы.
+- [ ] Настроить домен и DNS.
+- [ ] Настроить HTTPS/TLS (например, через реверс-прокси перед `web`/`api`) — без этого
+      `Secure`-cookie для refresh-токена не будет работать на настоящем домене.
+- [ ] Убедиться, что `SWAGGER_ENABLED` не выставлен в `true` в реальном проде.
+- [ ] Прогнать смоук-тест (регистрация → логин → рейтинг/ревью → избранное/watchlist →
+      друзья/уведомления → рекомендации → admin) на задеплоенном окружении.

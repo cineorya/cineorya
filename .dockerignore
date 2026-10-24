@@ -1,0 +1,45 @@
+# Keep production Docker build contexts small and free of host-specific /
+# secret / dev-only artifacts. Applies to both apps/api/Dockerfile and
+# apps/web/Dockerfile (build context is the monorepo root for both, so pnpm
+# can see the full workspace graph).
+
+**/node_modules
+**/.next
+**/dist
+# TypeScript incremental build cache — lives outside dist/, so if a stale
+# copy from the host leaks into the build context, tsc's incremental
+# "nothing changed" check makes `nest build` silently emit zero .js files
+# into the (correctly empty) image, even though it exits 0.
+**/*.tsbuildinfo
+**/coverage
+**/test-results
+**/playwright-report
+**/qa-screenshots
+**/.turbo
+
+.git
+.gitignore
+.github
+
+# Never bake real secrets into an image layer.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local-dev-only runtime data — never part of a build context.
+apps/api/uploads/*
+!apps/api/uploads/avatars/.gitkeep
+
+# Editor/OS noise
+.vscode
+.idea
+.DS_Store
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Playwright browser binaries / auth state — never needed to build an image.
+apps/web/e2e-browser/.auth
