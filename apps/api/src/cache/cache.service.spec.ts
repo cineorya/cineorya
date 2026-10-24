@@ -46,6 +46,10 @@ describe('CacheService', () => {
       expect(mockClient.on).toHaveBeenCalledWith('error', expect.any(Function));
     });
 
+    it('registers a ready listener so caching resumes after a reconnect', () => {
+      expect(mockClient.on).toHaveBeenCalledWith('ready', expect.any(Function));
+    });
+
     it('returns null and logs MISS when the key does not exist', async () => {
       mockClient.get.mockResolvedValue(null);
 
@@ -170,6 +174,44 @@ describe('CacheService', () => {
       mockClient.set.mockRejectedValue(new Error('write ETIMEDOUT'));
 
       await expect(service.set('key', { a: 1 }, 60)).resolves.toBeUndefined();
+    });
+  });
+
+  describe('reconnect recovery', () => {
+    function getHandler(event: string): (...args: unknown[]) => void {
+      const call = mockClient.on.mock.calls.find(([name]) => name === event);
+      if (!call) throw new Error(`no handler registered for "${event}"`);
+      return call[1];
+    }
+
+    it('re-enables caching once the client fires "ready" after a drop', async () => {
+      await service.onModuleInit();
+
+      // Simulate the connection dropping (node-redis emits 'error' on every
+      // failed (re)connect attempt while it retries in the background).
+      getHandler('error')(new Error('Socket closed unexpectedly'));
+      expect(await service.get('any-key')).toBeNull();
+      expect(mockClient.get).not.toHaveBeenCalled();
+
+      // The underlying client reconnects on its own and fires 'ready'.
+      getHandler('ready')();
+      mockClient.get.mockResolvedValue(JSON.stringify({ recovered: true }));
+
+      const result = await service.get('any-key');
+
+      expect(mockClient.get).toHaveBeenCalledWith('any-key');
+      expect(result).toEqual({ recovered: true });
+    });
+
+    it('isHealthy reflects the recovered state after "ready" fires', async () => {
+      await service.onModuleInit();
+      getHandler('error')(new Error('Socket closed unexpectedly'));
+      expect(await service.isHealthy()).toBe(false);
+
+      getHandler('ready')();
+      mockClient.ping.mockResolvedValue('PONG');
+
+      expect(await service.isHealthy()).toBe(true);
     });
   });
 

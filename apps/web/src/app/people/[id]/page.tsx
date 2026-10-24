@@ -44,7 +44,7 @@ function Biography({ text }: { text: string }) {
 
   return (
     <div>
-      <p className="max-w-3xl whitespace-pre-line text-neutral-300">{shown}</p>
+      <p className="max-w-3xl whitespace-pre-line break-words text-neutral-300">{shown}</p>
       {isLong && (
         <button
           type="button"

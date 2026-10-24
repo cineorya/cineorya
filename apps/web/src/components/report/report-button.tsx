@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Flag } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
@@ -50,13 +50,6 @@ export function ReportButton({
     onSuccess: () => setSubmitted(true),
   });
 
-  const isOwnContent =
-    !!authorUsername && authorUsername === user?.username;
-
-  if (!isAuthenticated || isOwnContent) {
-    return null;
-  }
-
   const close = () => {
     setIsOpen(false);
     setSubmitted(false);
@@ -64,6 +57,23 @@ export function ReportButton({
     setReason('SPAM');
     mutation.reset();
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  const isOwnContent =
+    !!authorUsername && authorUsername === user?.username;
+
+  if (!isAuthenticated || isOwnContent) {
+    return null;
+  }
 
   return (
     <>
@@ -77,8 +87,17 @@ export function ReportButton({
       </button>
 
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-sm rounded-lg border border-neutral-800 bg-neutral-900 p-5">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={close}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-dialog-title"
+            className="w-full max-w-sm rounded-lg border border-neutral-800 bg-neutral-900 p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
             {submitted ? (
               <div className="flex flex-col gap-4">
                 <p className="text-sm text-neutral-200">
@@ -90,15 +109,22 @@ export function ReportButton({
               </div>
             ) : (
               <div className="flex flex-col gap-4">
-                <h3 className="text-sm font-semibold text-white">
+                <h3
+                  id="report-dialog-title"
+                  className="text-sm font-semibold text-white"
+                >
                   {targetType === 'REVIEW' ? 'Report this review' : 'Report this user'}
                 </h3>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-sm font-medium text-neutral-300">
+                  <label
+                    htmlFor="report-reason-select"
+                    className="text-sm font-medium text-neutral-300"
+                  >
                     Reason
                   </label>
                   <Select
+                    id="report-reason-select"
                     value={reason}
                     onChange={(e) => setReason(e.target.value as ReportReason)}
                   >

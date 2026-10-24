@@ -38,6 +38,18 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
       }
       this.connected = false;
     });
+
+    // The client keeps retrying in the background per reconnectStrategy
+    // above and fires 'ready' once it successfully (re)connects — without
+    // this listener, `connected` would stay false forever after any drop,
+    // permanently disabling caching for the rest of the process's life
+    // even though the underlying client has since recovered.
+    this.client.on('ready', () => {
+      if (!this.connected) {
+        this.logger.log('Redis connection restored — caching re-enabled');
+      }
+      this.connected = true;
+    });
   }
 
   async onModuleInit(): Promise<void> {

@@ -63,13 +63,14 @@ function AuthArea() {
             <UserIcon className="h-4 w-4 text-neutral-500" />
           )}
         </div>
-        <span className="text-sm font-medium text-neutral-200 hover:text-white">
+        <span className="max-w-[120px] truncate text-sm font-medium text-neutral-200 hover:text-white">
           {user.username}
         </span>
       </Link>
       <button
         type="button"
         onClick={handleLogout}
+        aria-label="Logout"
         className="flex items-center gap-1.5 rounded-md border border-neutral-700 px-3 py-1.5 text-sm font-medium text-neutral-300 hover:bg-neutral-800 hover:text-white"
       >
         <LogOut className="h-4 w-4" />

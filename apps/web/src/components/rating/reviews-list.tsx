@@ -9,7 +9,7 @@ function SpoilerReview({ review }: { review: string }) {
   const [revealed, setRevealed] = useState(false);
 
   if (revealed) {
-    return <p className="text-sm text-neutral-300">{review}</p>;
+    return <p className="break-words text-sm text-neutral-300">{review}</p>;
   }
 
   return (
@@ -72,7 +72,7 @@ export function ReviewsList({ reviews }: { reviews: PublicRating[] }) {
               (review.containsSpoiler ? (
                 <SpoilerReview review={review.review} />
               ) : (
-                <p className="text-sm text-neutral-300">{review.review}</p>
+                <p className="break-words text-sm text-neutral-300">{review.review}</p>
               ))}
             <div className="flex flex-wrap gap-3 text-xs text-neutral-500">
               <span>Plot {review.plot}</span>
