@@ -68,10 +68,17 @@ services:
       REDIS_URL: redis://redis:6379
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
     depends_on:
+      # Postgres is the real dependency — the API genuinely cannot function
+      # without it, so it must be healthy before api starts.
       postgres:
         condition: service_healthy
+      # Redis is a disposable, non-critical cache (see CacheService) — api
+      # must NOT block startup on it being healthy. `service_started` still
+      # orders container creation (so `redis` exists before `api` in a
+      # normal `up`) without waiting for its healthcheck; CacheService's own
+      # connect-with-timeout-and-reconnect logic handles the rest.
       redis:
-        condition: service_healthy
+        condition: service_started
     volumes:
       - cineorya_api_uploads:/app/uploads
     ports:

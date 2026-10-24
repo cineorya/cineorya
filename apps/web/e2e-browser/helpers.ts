@@ -41,11 +41,40 @@ export async function expectNoHorizontalOverflow(page: Page) {
   ).toBeLessThanOrEqual(clientWidth + 1); // +1px tolerance for subpixel rounding
 }
 
+/**
+ * In production builds, Next.js's <Link> prefetches eagerly: it fires a
+ * background RSC fetch (identifiable by the `_rsc` query param Next.js
+ * itself adds) for every link that scrolls into view or gets hovered, and
+ * the browser legitimately cancels (`net::ERR_ABORTED`) any of those that
+ * are still in flight when the page navigates away or the test ends. This
+ * never happens in `next dev` (prefetching is disabled there), which is
+ * why it only shows up against the production Docker stack — it is not a
+ * broken request, nothing on the page actually depended on its result.
+ *
+ * Only this exact, narrow combination (RSC query param + aborted, not any
+ * other error) is treated as expected; a real 4xx/5xx, a failed document/
+ * script/style/image load, or any other errorText still fails the test.
+ */
+function isExpectedNextjsPrefetchAbort(req: import('@playwright/test').Request): boolean {
+  const errorText = req.failure()?.errorText;
+  if (errorText !== 'net::ERR_ABORTED') {
+    return false;
+  }
+  try {
+    return new URL(req.url()).searchParams.has('_rsc');
+  } catch {
+    return false;
+  }
+}
+
 /** Attaches console/pageerror listeners and returns the collected messages
- * so a test can assert on them after driving the page. */
+ * so a test can assert on them after driving the page. `expectedAborts` is
+ * exposed separately (not asserted on) purely so a test/debugger can see
+ * what was filtered out without it polluting the real-failure assertion. */
 export function collectConsoleIssues(page: Page) {
   const errors: string[] = [];
   const failedRequests: string[] = [];
+  const expectedAborts: string[] = [];
 
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
@@ -56,8 +85,13 @@ export function collectConsoleIssues(page: Page) {
     errors.push(`pageerror: ${err.message}`);
   });
   page.on('requestfailed', (req) => {
-    failedRequests.push(`${req.method()} ${req.url()} — ${req.failure()?.errorText}`);
+    const entry = `${req.method()} ${req.url()} — ${req.failure()?.errorText}`;
+    if (isExpectedNextjsPrefetchAbort(req)) {
+      expectedAborts.push(entry);
+      return;
+    }
+    failedRequests.push(entry);
   });
 
-  return { errors, failedRequests };
+  return { errors, failedRequests, expectedAborts };
 }
