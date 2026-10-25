@@ -1,0 +1,18 @@
+# Production reverse proxy for Cineorya. Domains/email come from the
+# environment (.env.prod) — never hardcode a real domain here.
+#
+# Caddy's automatic HTTPS (Let's Encrypt cert issuance + renewal, and the
+# HTTP -> HTTPS redirect) is the default behavior for any site block that
+# names a real domain with no scheme — no extra config needed for either.
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$WEB_DOMAIN} {
+	reverse_proxy web:3000
+}
+
+{$API_DOMAIN} {
+	reverse_proxy api:3001
+}

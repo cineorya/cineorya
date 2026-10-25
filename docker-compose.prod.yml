@@ -1,9 +1,17 @@
-# Production-like local stack: web (Next.js standalone) -> api (NestJS) ->
-# postgres / redis, all running production builds in containers — no
-# `pnpm dev`, `nest start --watch` or `next dev` involved.
+# Production stack: caddy (TLS + reverse proxy) -> web (Next.js standalone)
+#                                                -> api (NestJS) -> postgres / redis,
+# all running production builds in containers — no `pnpm dev`,
+# `nest start --watch` or `next dev` involved.
 #
 # This is a SEPARATE file from the dev-only docker-compose.yml (which only
 # provides postgres/redis for `pnpm dev`) and does not replace it.
+#
+# Only Caddy's 80/443 are published to the host — web/api/postgres/redis are
+# reachable only on the internal Docker network. This file is meant for a
+# real server with WEB_DOMAIN/API_DOMAIN pointing at it via DNS; see
+# docs/deployment.md for a from-scratch VPS walkthrough. For a *local-only*
+# dry run with no real domain/DNS, Caddy's automatic HTTPS cannot obtain a
+# certificate — see docs/deployment.md's "Local dry run" note.
 #
 # Usage:
 #   cp .env.prod.example .env.prod   # fill in real secrets, never commit .env.prod
@@ -81,8 +89,12 @@ services:
         condition: service_started
     volumes:
       - cineorya_api_uploads:/app/uploads
-    ports:
-      - "${API_PORT:-3001}:3001"
+    # Not published to the host — only reachable inside the Docker network
+    # (by Caddy, and by other containers). The only public entry points are
+    # Caddy's 80/443; `expose` is documentation only (any container on this
+    # network can already reach api:3001 without it).
+    expose:
+      - "3001"
     healthcheck:
       # Alpine has no curl/wget by default; Node 24 ships a global fetch,
       # so this avoids installing extra packages just for the healthcheck.
@@ -118,8 +130,10 @@ services:
     # only that the api container exists.
     depends_on:
       - api
-    ports:
-      - "${WEB_PORT:-3000}:3000"
+    # Not published to the host — reachable only via Caddy (see the `caddy`
+    # service below) and from other containers on this network.
+    expose:
+      - "3000"
     healthcheck:
       test:
         [
@@ -133,6 +147,30 @@ services:
       retries: 10
       start_period: 15s
 
+  # Sole public entry point: terminates TLS (auto-provisioned/renewed via
+  # Let's Encrypt for WEB_DOMAIN/API_DOMAIN) and reverse-proxies to web/api
+  # over the internal Docker network. See ./Caddyfile for the actual routes.
+  caddy:
+    image: caddy:2-alpine
+    container_name: cineorya-caddy-prod
+    restart: unless-stopped
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - web
+      - api
+
 volumes:
   cineorya_postgres_prod_data:
   cineorya_api_uploads:
+  caddy_data:
+  caddy_config:

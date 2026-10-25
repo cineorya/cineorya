@@ -71,6 +71,9 @@ web_modules/
 !.env.example
 !.env.prod.example
 
+# Local pg_dump output from scripts/backup-db.sh — never commit a DB backup.
+/backups/
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache
