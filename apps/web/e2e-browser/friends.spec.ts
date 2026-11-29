@@ -56,12 +56,26 @@ test.describe('friends — two real browser contexts', () => {
     // get a notification.
     await bPage.goto('/movies/578'); // Jaws — unlikely to collide with other QA ratings
     await bPage.waitForLoadState('networkidle');
-    const rateBtn = bPage.getByRole('button', { name: /^rate$|^edit rating$/i });
-    await rateBtn.click();
+    // Make this B's FIRST rating of the title: the activity entry and the
+    // "rated" notification are only created on a first rating, never on an
+    // edit. B's leftover rating from earlier runs meant this step only ever
+    // edited, and the assertion below passed by accident on an OLD "rated"
+    // notification — until newer notifications pushed it off page one.
+    const editBtn = bPage.getByRole('button', { name: /^edit rating$/i });
+    if (await editBtn.isVisible()) {
+      await editBtn.click();
+      const panel = bPage
+        .locator('div')
+        .filter({ has: bPage.getByPlaceholder(/write a review/i) })
+        .last();
+      await panel.getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(bPage.getByRole('button', { name: /^rate$/i })).toBeVisible();
+    }
+    await bPage.getByRole('button', { name: /^rate$/i }).click();
     for (const label of ['Plot', 'Acting', 'Visuals', 'Music', 'Overall']) {
       await ratingPanelRow(bPage, label).getByRole('button', { name: '9', exact: true }).click();
     }
-    await bPage.getByRole('button', { name: /^save rating$|^update rating$/i }).click();
+    await bPage.getByRole('button', { name: /^save rating$/i }).click();
     await bPage.waitForTimeout(800);
 
     await aPage.goto('/');
