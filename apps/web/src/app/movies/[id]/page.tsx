@@ -14,6 +14,9 @@ import { RatingPanel } from '@/components/rating/rating-panel';
 import { RatingSection } from '@/components/rating/rating-section';
 import { WatchlistPanel } from '@/components/watchlist/watchlist-panel';
 import { FavoriteButton } from '@/components/favorite/favorite-button';
+import { DetailBackdrop } from '@/components/fx/detail-backdrop';
+import { Reveal } from '@/components/fx/reveal';
+import { Carousel } from '@/components/movie-row';
 
 function getYear(date: string | null): string | null {
   if (!date) return null;
@@ -58,9 +61,10 @@ export default function MovieDetailsPage() {
   const runtime = formatRuntime(data.runtime);
 
   return (
-    <div>
-      <div className="mx-auto mt-8 flex max-w-5xl flex-col gap-6 px-4 sm:flex-row sm:px-6">
-        <div className="aspect-[2/3] w-40 flex-shrink-0 overflow-hidden rounded-lg shadow-xl ring-1 ring-white/10 sm:w-56">
+    <div className="relative isolate">
+      <DetailBackdrop src={data.backdropPath} />
+      <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 pt-16 sm:flex-row sm:px-6 sm:pt-28">
+        <div className="aspect-[2/3] w-40 flex-shrink-0 self-start animate-fade-up overflow-hidden rounded-2xl shadow-2xl shadow-black/70 ring-1 ring-white/15 transition-transform duration-500 hover:scale-[1.03] hover:-rotate-1 sm:w-64">
           {data.posterPath ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -75,9 +79,9 @@ export default function MovieDetailsPage() {
           )}
         </div>
 
-        <div className="flex flex-1 flex-col gap-4 pt-2">
+        <div className="stagger flex flex-1 flex-col gap-5 pt-2">
           <div>
-            <h1 className="text-2xl font-bold text-white sm:text-3xl">
+            <h1 className="text-3xl font-black tracking-tight text-white drop-shadow-xl sm:text-5xl">
               {data.title}
             </h1>
             {data.originalTitle !== data.title && (
@@ -87,7 +91,7 @@ export default function MovieDetailsPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-sm text-neutral-400">
+          <div className="flex flex-wrap items-center gap-3 text-sm text-neutral-200 drop-shadow">
             {year && <span>{year}</span>}
             {runtime && (
               <span className="flex items-center gap-1">
@@ -97,14 +101,14 @@ export default function MovieDetailsPage() {
             )}
             {data.rating > 0 && (
               <span className="flex items-center gap-1.5">
-                <span className="text-xs uppercase tracking-wide text-neutral-500">
+                <span className="text-xs uppercase tracking-wide text-neutral-300">
                   TMDB Rating
                 </span>
                 <span className="flex items-center gap-1 text-yellow-400">
                   <Star className="h-4 w-4 fill-current" />
                   {data.rating.toFixed(1)}
                 </span>
-                <span className="text-neutral-500">
+                <span className="text-neutral-400">
                   ({data.voteCount.toLocaleString()})
                 </span>
               </span>
@@ -134,7 +138,9 @@ export default function MovieDetailsPage() {
             )}
           </div>
 
-          <p className="max-w-3xl text-neutral-300">{data.overview}</p>
+          <p className="max-w-3xl text-base leading-relaxed text-neutral-200 sm:text-lg">
+            {data.overview}
+          </p>
 
           {data.director && (
             <p className="text-sm text-neutral-400">
@@ -157,16 +163,19 @@ export default function MovieDetailsPage() {
       </div>
 
       {data.cast.length > 0 && (
-        <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-          <h2 className="mb-4 text-xl font-semibold text-white">Cast</h2>
-          <div className="flex gap-4 overflow-x-auto px-1 pb-6 pt-1">
+        <Reveal className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+          <h2 className="mb-4 flex items-center gap-3 text-xl font-semibold tracking-tight text-white sm:text-2xl">
+            <span className="h-6 w-1 rounded-full bg-gradient-to-b from-red-500 to-amber-400" />
+            Cast
+          </h2>
+          <Carousel>
             {data.cast.map((member) => (
               <Link
                 href={`/people/${member.id}`}
                 key={member.id}
                 className="group flex w-28 flex-shrink-0 flex-col gap-2 text-center"
               >
-                <div className="aspect-square overflow-hidden rounded-full bg-neutral-800 ring-1 ring-transparent transition group-hover:ring-red-500/60">
+                <div className="aspect-square overflow-hidden rounded-full bg-neutral-800 ring-2 ring-white/5 transition-all duration-300 group-hover:scale-105 group-hover:ring-red-500/70 group-hover:shadow-lg group-hover:shadow-red-900/50">
                   {member.profilePath ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -186,13 +195,13 @@ export default function MovieDetailsPage() {
                 )}
               </Link>
             ))}
-          </div>
-        </div>
+          </Carousel>
+        </Reveal>
       )}
 
-      <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+      <Reveal className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
         <RatingSection tmdbId={data.tmdbId} mediaType="movie" />
-      </div>
+      </Reveal>
     </div>
   );
 }

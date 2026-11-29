@@ -4,7 +4,14 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { MovieRow, MovieRowSkeleton } from '@/components/movie-row';
+import {
+  Carousel,
+  MovieRow,
+  MovieRowSkeleton,
+  SectionTitle,
+} from '@/components/movie-row';
+import { HomeHero, HomeHeroSkeleton } from '@/components/home-hero';
+import { Reveal } from '@/components/fx/reveal';
 import { ErrorState } from '@/components/error-state';
 import { FriendsActivityFeed } from '@/components/feed/friends-activity-feed';
 import { RecommendationCard } from '@/components/recommendations/recommendation-card';
@@ -26,16 +33,22 @@ function RecommendationsSection() {
   }
 
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-xl font-semibold text-white">Recommended for You</h2>
-        <Link
-          href="/recommendations"
-          className="text-sm font-medium text-red-400 hover:text-red-300"
-        >
-          View all recommendations
-        </Link>
-      </div>
+    <Reveal as="section">
+      <SectionTitle
+        action={
+          <Link
+            href="/recommendations"
+            className="group text-sm font-medium text-red-400 transition-colors hover:text-red-300"
+          >
+            View all{' '}
+            <span className="inline-block transition-transform duration-300 group-hover:translate-x-1">
+              →
+            </span>
+          </Link>
+        }
+      >
+        Recommended for You
+      </SectionTitle>
 
       {query.isLoading && <MovieRowSkeleton />}
 
@@ -50,7 +63,7 @@ function RecommendationsSection() {
       )}
 
       {query.data && query.data.results.length > 0 && (
-        <div className="flex gap-4 overflow-x-auto px-1 pb-6 pt-1">
+        <Carousel>
           {query.data.results.map((item) => (
             <RecommendationCard
               key={`${item.mediaType}-${item.tmdbId}`}
@@ -59,9 +72,9 @@ function RecommendationsSection() {
               showReasons={false}
             />
           ))}
-        </div>
+        </Carousel>
       )}
-    </section>
+    </Reveal>
   );
 }
 
@@ -84,8 +97,8 @@ function FriendsActivitySection() {
   }
 
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-xl font-semibold text-white">Friends Activity</h2>
+    <Reveal as="section">
+      <SectionTitle>Friends Activity</SectionTitle>
 
       {(friendsQuery.isLoading || feedQuery.isLoading) && (
         <div className="flex flex-col gap-3">
@@ -111,7 +124,7 @@ function FriendsActivitySection() {
           )}
         </>
       )}
-    </section>
+    </Reveal>
   );
 }
 
@@ -130,15 +143,21 @@ export default function HomePage() {
   });
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-10 sm:px-6">
-      <section className="flex flex-col gap-2">
-        <h1 className="text-3xl font-bold text-white sm:text-4xl">
-          Welcome to Cineorya
-        </h1>
-        <p className="max-w-2xl text-neutral-400">
-          Discover, rate and track movies and TV shows — all in one place.
-        </p>
-      </section>
+    <div className="flex flex-col">
+      <div className="lg:-mt-16">
+        {trending.isLoading && <HomeHeroSkeleton />}
+        {trending.data && <HomeHero cards={trending.data.results} />}
+      </div>
+
+      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-14 px-4 pb-16 pt-6 sm:px-6">
+        <Reveal className="flex flex-col gap-3">
+          <h2 className="text-gradient text-3xl font-black tracking-tight sm:text-5xl">
+            Your next favorite film is here.
+          </h2>
+          <p className="max-w-2xl text-neutral-400 sm:text-lg">
+            Discover, rate and track movies and TV shows — all in one place.
+          </p>
+        </Reveal>
 
       <RecommendationsSection />
 
@@ -165,6 +184,7 @@ export default function HomePage() {
       {popularTv.data && (
         <MovieRow title="Popular TV Shows" cards={popularTv.data.results} />
       )}
+      </div>
     </div>
   );
 }

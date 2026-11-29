@@ -26,7 +26,7 @@ export function CatalogGrid({ cards }: { cards: MovieCardType[] }) {
   }
 
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+    <div className="stagger grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
       {cards.map((card) => (
         <MovieCard key={`${card.mediaType}-${card.tmdbId}`} card={card} />
       ))}

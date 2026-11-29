@@ -4,6 +4,7 @@ import "./globals.css";
 import { QueryProvider } from "@/components/query-provider";
 import { AuthProvider } from "@/lib/auth-context";
 import { Header } from "@/components/header";
+import { AmbientBackground } from "@/components/fx/ambient-background";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-neutral-950 text-neutral-100">
+        <AmbientBackground />
         <QueryProvider>
           <AuthProvider>
             <Header />
