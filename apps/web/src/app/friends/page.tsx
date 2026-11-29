@@ -31,10 +31,15 @@ export default function FriendsPage() {
     queryFn: api.getIncomingFriendRequests,
     enabled: isAuthenticated,
   });
+  // Our own pending requests leave this list when the other side rejects
+  // or accepts them — rejections send no notification, so poll while there
+  // is anything pending (incoming requests are covered by the bell).
   const outgoingQuery = useQuery({
     queryKey: ['friend-requests', 'outgoing'],
     queryFn: api.getOutgoingFriendRequests,
     enabled: isAuthenticated,
+    refetchInterval: (q) => ((q.state.data?.length ?? 0) > 0 ? 10_000 : false),
+    refetchOnWindowFocus: 'always',
   });
 
   if (authLoading) {

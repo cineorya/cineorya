@@ -71,12 +71,24 @@ export class FriendsController {
       friendship.requesterId,
       req.user.sub,
     );
+    await this.notifications.markFriendRequestNotificationsRead(
+      req.user.sub,
+      friendship.requesterId,
+    );
     return friendship;
   }
 
   @Patch('friends/requests/:id/reject')
-  reject(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    return this.friendsService.rejectRequest(req.user.sub, id);
+  async reject(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const friendship = await this.friendsService.rejectRequest(
+      req.user.sub,
+      id,
+    );
+    await this.notifications.markFriendRequestNotificationsRead(
+      req.user.sub,
+      friendship.requesterId,
+    );
+    return friendship;
   }
 
   @Get('friends')

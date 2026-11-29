@@ -222,6 +222,9 @@ export class UsersService {
         posterPath: rating.movie.posterPath,
         overall: rating.overall,
         review: rating.review,
+        // Public profile must respect the author's spoiler flag the same way
+        // the title page does — the client hides the text when this is set.
+        containsSpoiler: rating.containsSpoiler,
         createdAt: rating.createdAt,
         updatedAt: rating.updatedAt,
       })),

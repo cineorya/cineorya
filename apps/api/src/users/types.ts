@@ -34,6 +34,7 @@ export interface RecentRatingEntry {
   posterPath: string | null;
   overall: number;
   review: string | null;
+  containsSpoiler: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

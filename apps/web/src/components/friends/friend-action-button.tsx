@@ -5,12 +5,21 @@ import { UserPlus, UserCheck, Clock, UserX, Check, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 
+const FRIENDSHIP_POLL_MS = 10_000;
+
 export function FriendActionButton({ username }: { username: string }) {
   const queryClient = useQueryClient();
 
+  // The other user can change this status at any moment (reject or accept
+  // our request, cancel theirs, unfriend us). Rejections deliberately
+  // create no notification, so nothing else would ever tell this tab —
+  // poll while visible and always re-check on refocus, otherwise
+  // "Request Sent" stayed on screen until a manual reload.
   const statusQuery = useQuery({
     queryKey: ['friendship-status', username],
     queryFn: () => api.getFriendshipStatus(username),
+    refetchInterval: FRIENDSHIP_POLL_MS,
+    refetchOnWindowFocus: 'always',
   });
   const status = statusQuery.data?.status;
 

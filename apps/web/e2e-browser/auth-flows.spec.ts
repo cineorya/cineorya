@@ -18,7 +18,7 @@ test.describe('auth flows', () => {
     await expect(page).toHaveURL(/\/login\?redirect=%2Fmovies%2F157336/);
 
     await page.getByLabel('Email').fill(QA_USERS.a.email);
-    await page.getByLabel('Password').fill(QA_USERS.a.password);
+    await page.getByLabel('Password', { exact: true }).fill(QA_USERS.a.password);
     await page.getByRole('button', { name: /log in/i }).click();
 
     await expect(page).toHaveURL(/\/movies\/157336$/, { timeout: 10_000 });

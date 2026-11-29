@@ -93,6 +93,24 @@ describe('NotificationsService', () => {
     });
   });
 
+  describe('markFriendRequestNotificationsRead', () => {
+    it('marks only the unread FRIEND_REQUEST notifications from that sender as read', async () => {
+      prisma.notification.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.markFriendRequestNotificationsRead('recipient-1', 'sender-1');
+
+      expect(prisma.notification.updateMany).toHaveBeenCalledWith({
+        where: {
+          userId: 'recipient-1',
+          actorId: 'sender-1',
+          type: NotificationType.FRIEND_REQUEST,
+          isRead: false,
+        },
+        data: { isRead: true },
+      });
+    });
+  });
+
   describe('notifyFriendsOfRating', () => {
     it('creates one FRIEND_RATED_TITLE notification per accepted friend', async () => {
       await service.notifyFriendsOfRating(

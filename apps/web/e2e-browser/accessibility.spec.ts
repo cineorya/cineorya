@@ -17,12 +17,12 @@ test.describe('keyboard and accessibility — quick pass', () => {
     await expect(page.getByLabel('Email')).toBeFocused();
 
     await page.keyboard.press('Tab');
-    await expect(page.getByLabel('Password')).toBeFocused();
+    await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
 
     // A focused element should have a visible outline/ring — Tailwind's
     // focus:ring utilities apply box-shadow, not outline, on this input.
     const boxShadow = await page
-      .getByLabel('Password')
+      .getByLabel('Password', { exact: true })
       .evaluate((el) => getComputedStyle(el).boxShadow);
     expect(boxShadow).not.toBe('none');
   });

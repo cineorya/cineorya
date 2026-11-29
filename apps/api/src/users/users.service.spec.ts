@@ -376,7 +376,7 @@ describe('UsersService', () => {
         { movie: buildMovie() },
       ]);
       prisma.rating.findMany.mockResolvedValue([
-        { overall: 9, review: 'Great', createdAt: new Date(), updatedAt: new Date(), movie: buildMovie() },
+        { overall: 9, review: 'Great', containsSpoiler: true, createdAt: new Date(), updatedAt: new Date(), movie: buildMovie() },
       ]);
       prisma.watchlistItem.findMany.mockResolvedValue([
         { updatedAt: new Date(), movie: buildMovie() },
@@ -390,6 +390,7 @@ describe('UsersService', () => {
         tmdbId: 157336,
         overall: 9,
         review: 'Great',
+        containsSpoiler: true,
       });
       expect(result.recentlyWatched[0]).toMatchObject({ tmdbId: 157336 });
     });

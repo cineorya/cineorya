@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Star } from 'lucide-react';
+import { EyeOff, Star } from 'lucide-react';
 import { RecentRatingEntry } from '@/types/profile';
 
 export function RecentRatingsList({ ratings }: { ratings: RecentRatingEntry[] }) {
@@ -31,11 +31,17 @@ export function RecentRatingsList({ ratings }: { ratings: RecentRatingEntry[] })
               <p className="truncate text-sm font-medium text-neutral-100">
                 {rating.title}
               </p>
-              {rating.review && (
-                <p className="truncate text-xs text-neutral-500">
-                  {rating.review}
-                </p>
-              )}
+              {rating.review &&
+                (rating.containsSpoiler ? (
+                  <p className="flex items-center gap-1 text-xs text-amber-400/90">
+                    <EyeOff className="h-3 w-3" />
+                    Contains spoilers — open the title to read
+                  </p>
+                ) : (
+                  <p className="truncate text-xs text-neutral-500">
+                    {rating.review}
+                  </p>
+                ))}
             </div>
             <span className="flex items-center gap-1 text-sm font-semibold text-yellow-400">
               <Star className="h-4 w-4 fill-current" />

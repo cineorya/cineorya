@@ -62,6 +62,17 @@ export class ApiError extends Error {
 }
 
 async function parseErrorMessage(response: Response): Promise<string> {
+  // The backend's rate limiter answers with a raw "ThrottlerException: Too
+  // Many Requests" — meaningless to users, so translate it here once for
+  // every form (login, register, password reset, …).
+  if (response.status === 429) {
+    const retryAfter = Number(response.headers.get('Retry-After'));
+    const wait =
+      Number.isFinite(retryAfter) && retryAfter > 0
+        ? `${Math.ceil(retryAfter)} second${Math.ceil(retryAfter) === 1 ? '' : 's'}`
+        : 'a minute';
+    return `Too many attempts. Please wait ${wait} and try again.`;
+  }
   try {
     const data = await response.json();
     if (data?.message) {
@@ -73,6 +84,21 @@ async function parseErrorMessage(response: Response): Promise<string> {
     // Response had no JSON body — fall through to the generic message.
   }
   return `Request failed with status ${response.status}`;
+}
+
+/**
+ * Several endpoints that return nothing (mark-read, reject request, …)
+ * answer 200 with an EMPTY body rather than 204. Calling response.json()
+ * on that throws "Unexpected end of JSON input", which turned a successful
+ * action into a visible error. Read the body as text and only parse it when
+ * there is something to parse.
+ */
+async function parseSuccessBody<T>(response: Response): Promise<T> {
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 /**
@@ -98,11 +124,7 @@ async function request<T>(
     throw new ApiError(await parseErrorMessage(response), response.status);
   }
 
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return (await response.json()) as T;
+  return parseSuccessBody<T>(response);
 }
 
 function buildQuery(params: Record<string, string | number | undefined>) {
@@ -206,11 +228,7 @@ async function authUpload<T>(
     throw new ApiError(await parseErrorMessage(response), response.status);
   }
 
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return (await response.json()) as T;
+  return parseSuccessBody<T>(response);
 }
 
 export const authApi = {

@@ -11,6 +11,7 @@ import {
   markNotificationReadInCache,
   removeNotificationFromCache,
 } from '@/lib/notifications-cache';
+import { describeRequestError } from '@/components/friends/request-lists';
 
 function formatRelativeTime(isoDate: string): string {
   const date = new Date(isoDate);
@@ -106,6 +107,9 @@ export function NotificationItem({
       markNotificationReadInCache(queryClient, notification.id);
       invalidateFriendData();
     },
+    // Stale request (already handled/cancelled elsewhere): refresh so the
+    // buttons disappear instead of failing silently.
+    onError: invalidateFriendData,
   });
   const rejectMutation = useMutation({
     mutationFn: async () => {
@@ -118,6 +122,9 @@ export function NotificationItem({
       markNotificationReadInCache(queryClient, notification.id);
       invalidateFriendData();
     },
+    // Stale request (already handled/cancelled elsewhere): refresh so the
+    // buttons disappear instead of failing silently.
+    onError: invalidateFriendData,
   });
 
   const busy =
@@ -176,6 +183,11 @@ export function NotificationItem({
               Reject
             </Button>
           </div>
+        )}
+        {(acceptMutation.isError || rejectMutation.isError) && (
+          <p role="alert" className="text-xs text-red-400">
+            {describeRequestError((acceptMutation.error ?? rejectMutation.error)!)}
+          </p>
         )}
       </div>
 

@@ -48,6 +48,23 @@ export class NotificationsService {
     });
   }
 
+  /** Responding to a friend request (accept OR reject, from any screen —
+   * Friends page, profile, notifications list) means the recipient has
+   * dealt with it, so its FRIEND_REQUEST notification(s) from that sender
+   * are marked read. Without this, answering from the Friends page left
+   * the bell badge stuck on a request that no longer needs attention. */
+  markFriendRequestNotificationsRead(recipientId: string, actorId: string) {
+    return this.prisma.notification.updateMany({
+      where: {
+        userId: recipientId,
+        actorId,
+        type: NotificationType.FRIEND_REQUEST,
+        isRead: false,
+      },
+      data: { isRead: true },
+    });
+  }
+
   /** Fans out a FRIEND_RATED_TITLE notification to every given friend id.
    * A plain createMany is enough at this scale — no background worker. */
   async notifyFriendsOfRating(
