@@ -1,5 +1,9 @@
 # Cineorya — pakiet materiałów do pracy inżynierskiej (docs/diploma/)
 
+> **Nowe (uwagi promotora z 24.11):** [`25_REALIZACJA_LOGOWANIE_OCENY_WIDOCZNOSC.md`](25_REALIZACJA_LOGOWANIE_OCENY_WIDOCZNOSC.md)
+> — logowanie, uwierzytelnianie, oceny i macierz „kto, kiedy, co widzi"
+> (zrzuty ekranu w `screenshots/`).
+
 > **Nie kopiować automatycznie treści z tych plików do pracy dyplomowej.**
 > Materiały w tym katalogu stanowią techniczne źródło informacji i plan
 > opracowania dokumentacji — nie są gotowym tekstem pracy. Autorzy części

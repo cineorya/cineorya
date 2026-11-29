@@ -18,6 +18,9 @@
 | Rys. X.X | Panel admina — dashboard/statystyki | Statystyki systemu | Dowód panelu admina | Rozdział Admin |
 | Rys. X.X | Panel admina — moderacja recenzji/reports | Kolejka zgłoszeń | Dowód moderacji | Rozdział Admin |
 | Rys. X.X | Strona osoby (`/people/[id]`) | Filmografia aktora/reżysera | Dowód funkcji dodanej ponad pierwotny scope | Rozdział People |
+| Rys. X.X | Ekran logowania (`/login`) i rejestracji (`/register`) — gotowe: `screenshots/login.png`, `register.png` | Jak wygląda logowanie (uwaga promotora) | Rozdział Auth, dok. 25 §1 |
+| Rys. X.X | Reset hasła (`/forgot-password`) — `screenshots/forgot-password.png` | Flow odzyskiwania konta | Rozdział Auth |
+| Rys. X.X | Szczegóły filmu z publicznymi ocenami — `screenshots/movie-interstellar.png` | Co widzi gość (oceny publiczne) | Dok. 25 §4 |
 | Rys. X.X | Settings | Zmiana hasła / usunięcie konta | Dowód funkcji bezpieczeństwa konta | Rozdział Security/Auth |
 | Rys. X.X | Swagger UI (`/docs`, tylko dev) | Specyfikacja API z Bearer auth | Dowód dokumentacji API | Rozdział Realizacja/API |
 | Rys. X.X | `docker compose ps` — wszystkie serwisy `healthy` | Status kontenerów produkcyjnych | Dowód działającej konfiguracji Docker | Rozdział Wdrożenie |
