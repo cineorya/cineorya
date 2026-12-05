@@ -70,6 +70,7 @@ web_modules/
 .env.*
 !.env.example
 !.env.prod.example
+!.env.docker.example
 
 # Local pg_dump output from scripts/backup-db.sh — never commit a DB backup.
 /backups/

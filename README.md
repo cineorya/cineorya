@@ -3,6 +3,8 @@
 Cineorya — веб-платформа для каталогизации, поиска, оценки и рекомендаций фильмов и сериалов.
 Дипломный проект: упрощённая комбинация возможностей IMDb, Letterboxd и Trakt.tv.
 
+> **Instrukcja uruchomienia (PL):** [INSTRUKCJA_URUCHOMIENIA.md](INSTRUKCJA_URUCHOMIENIA.md) — cała aplikacja jedną komendą w Dockerze.
+
 ## Основная функциональность
 
 - регистрация и авторизация пользователей (JWT + refresh token);

@@ -1,7 +1,12 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "rootDir": "./src"
+    "rootDir": "./src",
+    // Keep the incremental-build cache INSIDE dist: nest's deleteOutDir wipes
+    // dist on every build, and a cache left outside it made tsc believe
+    // everything was up to date and emit nothing ("Cannot find module
+    // dist/main" on `pnpm dev:api`).
+    "tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo"
   },
   "include": ["src"],
   "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]

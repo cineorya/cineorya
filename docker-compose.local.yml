@@ -1,0 +1,98 @@
+# Run the WHOLE application on one computer with a single command — for
+# reviewers / the thesis supervisor. Only Docker is required on the host
+# (no Node.js, pnpm or PostgreSQL install).
+#
+#   cp .env.docker.example .env.docker      # then paste a TMDB token into it
+#   docker compose -f docker-compose.local.yml up --build
+#
+#   Frontend: http://localhost:3000
+#   API:      http://localhost:3001   (Swagger: http://localhost:3001/docs)
+#
+# Same production images as docker-compose.prod.yml, minus Caddy/domains/
+# HTTPS (those need a real server — see docs/deployment.md). Full guide:
+# INSTRUKCJA_URUCHOMIENIA.md.
+#
+# Separate project name so it never collides with the dev-only
+# docker-compose.yml (postgres/redis for `pnpm dev`) or the prod stack.
+name: cineorya-local
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cineorya
+      POSTGRES_PASSWORD: cineorya
+      POSTGRES_DB: cineorya
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cineorya -d cineorya"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://cineorya:cineorya@postgres:5432/cineorya?schema=public
+      PORT: 3001
+      # "development" here only affects two things: the refresh-token cookie
+      # is sent without the Secure flag (the site runs on plain
+      # http://localhost, where some browsers — e.g. Safari — drop Secure
+      # cookies and login would silently fail), and Swagger is on by default.
+      # The code itself is the same optimized production build.
+      NODE_ENV: development
+      # Local-only demo secrets. Never reuse these on a public server.
+      JWT_ACCESS_SECRET: local-demo-access-secret-not-for-production
+      JWT_REFRESH_SECRET: local-demo-refresh-secret-not-for-production
+      JWT_ACCESS_EXPIRES_IN: 15m
+      JWT_REFRESH_EXPIRES_IN: 7d
+      WEB_APP_URL: http://localhost:3000
+      TMDB_API_BASE_URL: https://api.themoviedb.org/3
+      REDIS_URL: redis://redis:6379
+      SWAGGER_ENABLED: "true"
+    # TMDB_API_TOKEN comes from this file straight into the container (not
+    # via ${} interpolation), so `logs`, `down`, `exec`, `ps` work without
+    # any extra flags. `required: false`: a missing file must not break
+    # those commands either — the app then just can't load TMDB data.
+    env_file:
+      - path: .env.docker
+        required: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    volumes:
+      - api_uploads:/app/uploads
+    ports:
+      - "3001:3001"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # Baked into the browser bundle: the address the BROWSER uses to
+        # reach the API on this computer.
+        NEXT_PUBLIC_API_URL: http://localhost:3001
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+volumes:
+  postgres_data:
+  api_uploads:
