@@ -1,332 +1,324 @@
-# Deployment guide — Cineorya production (VPS + Docker + Caddy)
+# Wdrożenie produkcyjne — Cineorya (VPS + Docker + Caddy)
 
-Целевая инфраструктура: обычный Ubuntu LTS VPS (например Hetzner CX33: 4 vCPU /
-8 GB RAM / ~80 GB SSD — но ничего здесь не завязано на Hetzner-специфичный API),
-всё приложение в Docker-контейнерах, Caddy как единственная точка входа
-(TLS + reverse proxy). PostgreSQL и Redis — тоже в Docker, не публикуются наружу.
+Docelowa infrastruktura: zwykły serwer VPS z Ubuntu LTS (np. Hetzner CX33: 4 vCPU /
+8 GB RAM / ~80 GB SSD — nic w tym dokumencie nie zależy jednak od API konkretnego
+dostawcy), cała aplikacja w kontenerach Docker, Caddy jako jedyny punkt wejścia
+(TLS + reverse proxy). PostgreSQL i Redis również działają w Dockerze i nie są
+publikowane na zewnątrz.
 
-Ничего в этом документе не требует root/Node/pnpm напрямую на хосте — всё,
-кроме самого Docker Engine, собирается и запускается внутри контейнеров.
+Żaden krok nie wymaga instalowania Node.js ani pnpm na serwerze — wszystko poza
+samym Docker Engine jest budowane i uruchamiane wewnątrz kontenerów.
 
----
-
-## 0. Что нужно от вас перед началом
-
-Этот guide доведён до состояния "готово к деплою", но реальный deploy требует
-доступа, которого у ассистента нет и не будет:
-
-- Hetzner (или другой) аккаунт и созданный VPS с публичным IPv4 (и, если нужно, IPv6);
-- доменное имя и доступ к его DNS;
-- SSH-доступ к серверу (или вы выполняете команды сами по шагам ниже).
-
-Как только эти три пункта есть — выполняйте разделы 1–9 по порядку. Каждый
-шаг, где ассистент не может подключиться к серверу напрямую, явно помечен
-**[ВЫПОЛНИТЬ ВРУЧНУЮ]**.
+> Ten dokument dotyczy **prawdziwego serwera z domeną**. Do uruchomienia aplikacji
+> na jednym komputerze służy `docker-compose.local.yml` — zob.
+> [INSTRUKCJA_URUCHOMIENIA.md](../INSTRUKCJA_URUCHOMIENIA.md).
 
 ---
 
-## 1. Создание сервера
+## 0. Co jest potrzebne przed rozpoczęciem
 
-Рекомендуемая конфигурация (пример — Hetzner Cloud):
+Konfiguracja jest gotowa do wdrożenia, ale samo wdrożenie wymaga:
 
-- **Image:** Ubuntu 24.04 LTS (или любой текущий Ubuntu LTS)
-- **Type:** CX33 (4 vCPU / 8 GB RAM) или аналог
-- **Disk:** ~80 GB SSD/NVMe
-- **Firewall:** создать, но правила настроим в разделе 11 — ничего специфичного
-  для Hetzner не требуется, deployment scripts работают на любом Ubuntu VPS.
+- konta u dostawcy (np. Hetzner) i utworzonego serwera VPS z publicznym adresem IPv4
+  (opcjonalnie IPv6);
+- nazwy domeny i dostępu do jej ustawień DNS;
+- dostępu SSH do serwera.
 
-**[ВЫПОЛНИТЬ ВРУЧНУЮ]** Создайте VPS, запишите его публичный IP(v4/v6) и
-убедитесь, что у вас есть SSH-доступ (ключ, не пароль, см. раздел 12).
+Gdy te trzy elementy są gotowe, wykonaj kolejno sekcje 1–10. Kroki wykonywane
+ręcznie u dostawcy lub na serwerze oznaczono **[RĘCZNIE]**.
+
+---
+
+## 1. Utworzenie serwera
+
+Zalecana konfiguracja (przykład — Hetzner Cloud):
+
+- **Obraz:** Ubuntu 24.04 LTS (lub dowolny aktualny Ubuntu LTS)
+- **Typ:** CX33 (4 vCPU / 8 GB RAM) lub odpowiednik
+- **Dysk:** ~80 GB SSD/NVMe
+- **Firewall:** reguły opisano w sekcji 4 — nie wymagają niczego specyficznego dla
+  danego dostawcy.
+
+**[RĘCZNIE]** Utwórz serwer, zapisz jego publiczny adres IP (v4/v6) i upewnij się,
+że masz dostęp SSH (klucz, nie hasło — zob. sekcję 5).
 
 ---
 
 ## 2. DNS
 
-Для домена (пример: `cineorya.app`) нужны записи:
+Dla domeny (przykład: `cineorya.app`) potrzebne są rekordy:
 
-| Type | Name  | Value           |
+| Typ | Nazwa | Wartość |
 |------|-------|-----------------|
 | A    | `@`   | `<VPS_IPv4>`    |
 | A    | `api` | `<VPS_IPv4>`    |
-| AAAA | `@`   | `<VPS_IPv6>` *(только если VPS реально имеет рабочий IPv6)* |
-| AAAA | `api` | `<VPS_IPv6>` *(аналогично)* |
+| AAAA | `@`   | `<VPS_IPv6>` *(tylko jeśli serwer ma działający IPv6)* |
+| AAAA | `api` | `<VPS_IPv6>` *(analogicznie)* |
 
-Если нужен `www`: добавьте `A www → <VPS_IPv4>` и либо redirect на уровне DNS-провайдера,
-либо отдельный Caddy site block (не входит в текущий минимальный `Caddyfile`).
+Jeśli potrzebna jest subdomena `www`: dodaj `A www → <VPS_IPv4>` oraz przekierowanie
+u dostawcy DNS albo osobny blok w Caddy (nie ma go w obecnym, minimalnym `Caddyfile`).
 
-**[ВЫПОЛНИТЬ ВРУЧНУЮ]** Создайте эти записи у вашего DNS-провайдера, затем
-проверьте резолвинг (с любой машины, не обязательно с сервера):
+**[RĘCZNIE]** Utwórz rekordy u dostawcy DNS, a następnie sprawdź rozwiązywanie nazw
+(z dowolnego komputera):
 
 ```bash
 dig +short cineorya.app
 dig +short api.cineorya.app
 ```
 
-Оба должны вернуть IP вашего VPS. Если не возвращают — подождите
-распространения DNS (может занять от минут до часов) и повторите, **не
-запускайте Caddy до того, как резолвинг заработает** — иначе Let's Encrypt
-не сможет пройти HTTP-01 challenge и уйдёт в rate-limit backoff.
+Obie komendy powinny zwrócić adres IP serwera. Jeśli tak nie jest — poczekaj na
+propagację DNS (od kilku minut do kilku godzin) i spróbuj ponownie. **Nie uruchamiaj
+Caddy, dopóki DNS nie działa** — w przeciwnym razie Let's Encrypt nie przejdzie
+weryfikacji HTTP-01 i zastosuje czasową blokadę kolejnych prób.
 
 ---
 
-## 3. Первоначальная настройка сервера
+## 3. Wstępna konfiguracja serwera
 
-**[ВЫПОЛНИТЬ ВРУЧНУЮ / через SSH]**
+**[RĘCZNIE / przez SSH]**
 
 ```bash
-# 1. Обновить пакеты
+# 1. Aktualizacja pakietów
 sudo apt update && sudo apt upgrade -y
 
-# 2. Создать deploy-пользователя (не root для повседневной работы)
+# 2. Użytkownik do wdrożeń (nie root do codziennej pracy)
 sudo adduser deploy
 sudo usermod -aG sudo deploy
-# скопировать ваш SSH-публичный ключ в ~deploy/.ssh/authorized_keys,
-# затем залогиниться как deploy и продолжать от его имени
+# skopiuj swój publiczny klucz SSH do ~deploy/.ssh/authorized_keys,
+# następnie zaloguj się jako deploy i kontynuuj z tego konta
 
-# 3. Установить Docker Engine (официальный способ, не через apt snap-пакет)
+# 3. Instalacja Docker Engine (oficjalny sposób)
 curl -fsSL https://get.docker.com -o get-docker.sh
 sudo sh get-docker.sh
 sudo usermod -aG docker deploy
-# перелогиниться, чтобы группа docker применилась
+# zaloguj się ponownie, aby uprawnienia grupy docker zaczęły działać
 
-# 4. Docker Compose plugin уже входит в get-docker.sh — проверить:
+# 4. Wtyczka Docker Compose jest instalowana razem z Dockerem — sprawdzenie:
 docker compose version
 ```
 
-Node.js/pnpm на хост **не устанавливаются** — всё собирается внутри Docker
-multi-stage образов (`apps/api/Dockerfile`, `apps/web/Dockerfile`).
+Node.js/pnpm **nie są** instalowane na serwerze — wszystko budują wieloetapowe
+obrazy Docker (`apps/api/Dockerfile`, `apps/web/Dockerfile`).
 
 ---
 
 ## 4. Firewall
 
-### UFW (если используете его на самом сервере)
+### UFW (na serwerze)
 
 ```bash
-sudo ufw allow 22/tcp     # SSH — см. ниже про нестандартный порт
-sudo ufw allow 80/tcp     # HTTP (редирект на HTTPS)
+sudo ufw allow 22/tcp     # SSH
+sudo ufw allow 80/tcp     # HTTP (przekierowanie na HTTPS)
 sudo ufw allow 443/tcp    # HTTPS
 sudo ufw enable
 sudo ufw status verbose
 ```
 
-Если SSH слушает не на 22 (вы сами это настроили) — замените `22/tcp` на
-реальный порт. Не предполагайте нестандартный порт без подтверждения —
-по умолчанию это 22.
+Jeśli SSH działa na innym porcie niż 22 (zmieniony samodzielnie) — zastąp `22/tcp`
+właściwym portem.
 
-**Явно НЕ открывайте** `3000`, `3001`, `5432`, `6379` — в
-`docker-compose.prod.yml` они и не публикуются на хост (см. раздел 5), так
-что открытие их в firewall ничего не дало бы, но и не нужно.
+**Nie otwieraj** portów `3000`, `3001`, `5432`, `6379` — w `docker-compose.prod.yml`
+nie są one publikowane na hosta, więc nie ma takiej potrzeby.
 
-### Hetzner Cloud Firewall (альтернатива/дополнение к UFW)
+### Firewall dostawcy (alternatywa lub uzupełnienie UFW)
 
-В панели Hetzner: Firewalls → Create Firewall →
+Przykład dla Hetzner: Firewalls → Create Firewall →
 
-- Inbound: `22/tcp` (ваш IP или any), `80/tcp` any, `443/tcp` any
-- Остальное — deny by default (так уже работает по умолчанию у Hetzner Firewall)
+- Ruch przychodzący: `22/tcp` (Twój adres IP lub dowolny), `80/tcp` dowolny,
+  `443/tcp` dowolny
+- Pozostały ruch — domyślnie blokowany.
 
-**[ВЫПОЛНИТЬ ВРУЧНУЮ]** — это делается в Hetzner-панели, ассистент туда
-доступа не имеет.
+**[RĘCZNIE]** — w panelu dostawcy.
 
 ---
 
-## 5. SSH security basics
+## 5. Podstawy bezpieczeństwa SSH
 
-- Предпочитать SSH-ключи, не пароли.
-- Password-авторизацию можно отключить (`PasswordAuthentication no` в
-  `/etc/ssh/sshd_config`) **только после того, как вы подтвердили, что
-  логин по ключу работает** — иначе рискуете потерять доступ к серверу.
-- `root`-логин по SSH можно ограничить (`PermitRootLogin no`), но сначала
-  убедитесь, что пользователь `deploy` (раздел 3) работает и имеет `sudo`.
-- Не делайте оба изменения одним махом без проверки между ними.
-
-Это всё — ручные правки `sshd_config` на сервере; ассистент не будет
-автоматически менять SSH-конфигурацию, поскольку ошибка здесь может отрезать
-доступ к серверу.
+- Używaj kluczy SSH zamiast haseł.
+- Logowanie hasłem można wyłączyć (`PasswordAuthentication no` w
+  `/etc/ssh/sshd_config`) **dopiero po potwierdzeniu, że logowanie kluczem działa** —
+  w przeciwnym razie można utracić dostęp do serwera.
+- Logowanie na konto `root` można zablokować (`PermitRootLogin no`), ale najpierw
+  upewnij się, że użytkownik `deploy` (sekcja 3) działa i ma uprawnienia `sudo`.
+- Nie wprowadzaj obu zmian jednocześnie bez sprawdzenia pomiędzy nimi.
 
 ---
 
-## 6. Клонирование репозитория и `.env.prod`
+## 6. Pobranie repozytorium i plik `.env.prod`
 
-**[ВЫПОЛНИТЬ ВРУЧНУЮ / через SSH, от имени `deploy`]**
+**[RĘCZNIE / przez SSH, jako `deploy`]**
 
 ```bash
-git clone <URL_РЕПОЗИТОРИЯ> cineorya
+git clone <URL_REPOZYTORIUM> cineorya
 cd cineorya
 
 cp .env.prod.example .env.prod
-nano .env.prod   # заполнить реальными значениями — см. раздел 7
+nano .env.prod   # uzupełnij prawdziwymi wartościami — zob. sekcję 7
 chmod 600 .env.prod
 ```
 
-**Никогда не коммитьте `.env.prod`** — он уже в `.gitignore`.
+**Nigdy nie commituj `.env.prod`** — plik jest już w `.gitignore`.
 
 ---
 
-## 7. Заполнение `.env.prod`
+## 7. Uzupełnienie `.env.prod`
 
-Полный список переменных и их смысл — в `.env.prod.example`. Кратко:
+Pełna lista zmiennych z opisami znajduje się w `.env.prod.example`. W skrócie:
 
-| Переменная | Значение в production |
+| Zmienna | Wartość produkcyjna |
 |---|---|
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | новый случайный пароль — **не** dev-пароль |
-| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | см. раздел 8 — сгенерировать новые |
-| `TMDB_API_TOKEN` | ваш реальный TMDB v4 Read Access Token |
-| `WEB_DOMAIN` / `API_DOMAIN` | бare-домены для Caddy, напр. `cineorya.app` / `api.cineorya.app` |
-| `ACME_EMAIL` | email для уведомлений Let's Encrypt |
-| `WEB_APP_URL` | **с https://**, напр. `https://cineorya.app` — должен точно совпадать с реальным origin фронтенда (используется в CORS) |
-| `NEXT_PUBLIC_API_URL` | **с https://**, напр. `https://api.cineorya.app` — вшивается в браузерный бандл на этапе сборки |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | nowe losowe hasło — **nie** hasło deweloperskie |
+| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | wygeneruj nowe — zob. sekcję 8 |
+| `TMDB_API_TOKEN` | Twój token TMDB (v4 „API Read Access Token”) |
+| `WEB_DOMAIN` / `API_DOMAIN` | same domeny dla Caddy, np. `cineorya.app` / `api.cineorya.app` |
+| `ACME_EMAIL` | e-mail do powiadomień Let's Encrypt |
+| `WEB_APP_URL` | **z https://**, np. `https://cineorya.app` — musi dokładnie odpowiadać adresowi frontendu (używany w CORS) |
+| `NEXT_PUBLIC_API_URL` | **z https://**, np. `https://api.cineorya.app` — wbudowywany w bundle przeglądarki podczas budowania |
 | `SWAGGER_ENABLED` | `false` |
 
-Полный список реально используемых env vars в коде (проверено через grep по
-`process.env.*` / `ConfigService.get`): `DATABASE_URL`, `PORT`, `NODE_ENV`,
+Zmienne faktycznie używane w kodzie: `DATABASE_URL`, `PORT`, `NODE_ENV`,
 `SWAGGER_ENABLED`, `WEB_APP_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`,
 `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `TMDB_API_TOKEN`,
-`TMDB_API_BASE_URL`, `REDIS_URL` (backend); `NEXT_PUBLIC_API_URL` (frontend,
-единственная `NEXT_PUBLIC_*` переменная в проекте). Email/SMTP-переменных
-нет — `MailService` логирует ссылку сброса пароля в stdout (см. README).
+`TMDB_API_BASE_URL`, `REDIS_URL` (backend); `NEXT_PUBLIC_API_URL` (frontend — jedyna
+zmienna `NEXT_PUBLIC_*` w projekcie). Zmiennych e-mail/SMTP nie ma — `MailService`
+zapisuje link resetu hasła w logach (zob. README).
 
 ---
 
-## 8. Генерация secrets
+## 8. Generowanie sekretów
 
-**Никогда не используйте dev-секреты в production.**
+**Nigdy nie używaj sekretów deweloperskich w produkcji.**
 
 ```bash
-# JWT secrets — выполнить дважды, для ACCESS и REFRESH по отдельности:
+# Sekrety JWT — wykonaj dwukrotnie, osobno dla ACCESS i REFRESH:
 openssl rand -base64 48
 ```
 
-Вставьте вывод прямо в `.env.prod` (`JWT_ACCESS_SECRET=...`,
-`JWT_REFRESH_SECRET=...`) — **не сохраняйте вывод команды больше нигде**
-(ни в истории shell при вставке в чат, ни в отдельном файле).
+Wklej wynik bezpośrednio do `.env.prod` (`JWT_ACCESS_SECRET=...`,
+`JWT_REFRESH_SECRET=...`) — **nie zapisuj go nigdzie indziej**.
 
 ```bash
-# Postgres пароль — отдельное случайное значение:
+# Hasło PostgreSQL — osobna losowa wartość:
 openssl rand -hex 24
 ```
 
 ---
 
-## 9. Сборка и первый запуск
+## 9. Budowanie i pierwsze uruchomienie
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod up --build -d
 ```
 
-Это поднимает `postgres` → `redis` → `api` (который выполняет
-`prisma migrate deploy`, затем запускает собранный `dist/main.js`) → `web`
-→ `caddy` (который автоматически получает TLS-сертификат Let's Encrypt для
-`WEB_DOMAIN`/`API_DOMAIN` — для этого DNS из раздела 2 обязателен *до* этого
-шага).
+Uruchamiane są kolejno: `postgres` → `redis` → `api` (wykonuje
+`prisma migrate deploy`, a następnie startuje zbudowany `dist/main.js`) → `web` →
+`caddy` (automatycznie uzyskuje certyfikat TLS Let's Encrypt dla
+`WEB_DOMAIN`/`API_DOMAIN` — dlatego DNS z sekcji 2 musi działać *przed* tym krokiem).
 
-Проверить:
+Sprawdzenie:
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.prod ps
 docker compose -f docker-compose.prod.yml --env-file .env.prod logs api | head -30
 ```
 
-В логах `api` должно быть: `12 migrations found`, затем либо
-`No pending migrations to apply` (повторный деплой), либо список
-`Applying migration ...` (первый деплой на чистой базе) — **никогда**
-`prisma migrate dev`. Также будет видна строка
+W logach `api` powinno pojawić się: `migrations found`, a następnie
+`No pending migrations to apply` (kolejne wdrożenie) lub lista
+`Applying migration ...` (pierwsze wdrożenie na pustej bazie), oraz linia
 `[Bootstrap] Cineorya API listening on port 3001`.
 
-Проверить сайты:
+Sprawdzenie stron:
 
 ```bash
 curl -I https://<WEB_DOMAIN>
 curl https://<API_DOMAIN>/health
 ```
 
-### Локальный dry run без реального домена
+### Lokalny test bez prawdziwej domeny
 
-Если вы хотите протестировать именно этот (с Caddy) compose-файл локально,
-без реального DNS/домена — укажите в `.env.prod` `WEB_DOMAIN=localhost` и
-`API_DOMAIN=api.localhost`. Caddy распознает non-public имя и выпустит
-сертификат через свой **внутренний** CA вместо Let's Encrypt (браузер будет
-жаловаться на недоверенный сертификат — это ожидаемо для dry run,
-`curl -k` / `curl --insecure` для проверки через терминал). Для настоящего
-домена ничего менять не нужно — Let's Encrypt включается автоматически.
+Aby przetestować lokalnie właśnie ten plik (z Caddy), bez prawdziwego DNS/domeny,
+ustaw w `.env.prod` `WEB_DOMAIN=localhost` oraz `API_DOMAIN=api.localhost`. Caddy
+rozpozna niepubliczną nazwę i wystawi certyfikat z własnego **wewnętrznego** CA
+zamiast Let's Encrypt (przeglądarka ostrzeże o niezaufanym certyfikacie — to
+oczekiwane; w terminalu użyj `curl -k`). Dla prawdziwej domeny nic nie trzeba
+zmieniać — Let's Encrypt włącza się automatycznie.
+
+> Do zwykłego uruchomienia na jednym komputerze wygodniejszy jest
+> `docker-compose.local.yml` (bez Caddy i certyfikatów).
 
 ---
 
-## 10. Создание первого администратора
+## 10. Utworzenie pierwszego administratora
 
-Seed-скрипта для admin-аккаунта в проекте нет и не будет (намеренно, из
-соображений безопасности — см. README). Процесс:
+W projekcie celowo nie ma skryptu tworzącego konto administratora (ze względów
+bezpieczeństwa — zob. README). Procedura:
 
-1. Зарегистрируйте обычный аккаунт через `https://<WEB_DOMAIN>/register`.
-2. Повысьте его роль, выполнив скрипт **внутри уже запущенного `api`
-   контейнера**:
+1. Zarejestruj zwykłe konto przez `https://<WEB_DOMAIN>/register`.
+2. Nadaj mu rolę administratora bezpośrednio w bazie (wartości użytkownika i bazy
+   z `.env.prod`):
 
    ```bash
-   docker compose -f docker-compose.prod.yml --env-file .env.prod exec api \
-     node scripts/promote-admin.js admin@example.com
+   docker compose -f docker-compose.prod.yml --env-file .env.prod exec postgres \
+     sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE users SET role='"'"'ADMIN'"'"' WHERE email='"'"'admin@example.com'"'"';"'
    ```
 
-   (Скрипт обращается к той же базе через `DATABASE_URL`, уже заданный в
-   окружении контейнера — никаких дополнительных credentials передавать не
-   нужно.)
-3. Пользователю нужно перелогиниться (`/login`) или обновить сессию, чтобы
-   получить новый access-токен с ролью `ADMIN`.
+3. Odśwież stronę — backend przy każdym żądaniu do `/admin/*` odczytuje aktualną
+   rolę z bazy, a frontend po odświeżeniu pokaże zakładkę **Admin**.
 
-Не включайте admin email/пароль в репозиторий или в этот документ.
+Nie umieszczaj adresu e-mail ani hasła administratora w repozytorium ani w tym
+dokumencie.
 
 ---
 
-## 11. Деплой обновлений (workflow)
+## 11. Wdrażanie aktualizacji
 
 ```bash
 cd cineorya
-./scripts/backup-db.sh                                     # см. раздел 12 — backup перед любым релизом
+./scripts/backup-db.sh                                     # zob. sekcję 12 — kopia przed każdym wydaniem
 git pull
 docker compose -f docker-compose.prod.yml --env-file .env.prod build
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
-docker compose -f docker-compose.prod.yml --env-file .env.prod ps     # все healthy?
-docker compose -f docker-compose.prod.yml --env-file .env.prod logs api --tail 30   # migrate deploy прошёл?
+docker compose -f docker-compose.prod.yml --env-file .env.prod ps     # wszystkie usługi healthy?
+docker compose -f docker-compose.prod.yml --env-file .env.prod logs api --tail 30   # migracje zastosowane?
 ```
 
-Это **не** zero-downtime (`api`/`web` на секунды перезапускаются) — для
-дипломного проекта это осознанно допустимо; Kubernetes/blue-green здесь не
-нужны. Последовательность: backup → pull → build → (migrate, автоматически
-при старте `api`) → restart → health check — именно в этом порядке, backup
-всегда первым.
+Nie jest to wdrożenie bez przestojów (`api`/`web` restartują się na kilka sekund) —
+dla projektu dyplomowego jest to świadomie akceptowalne; Kubernetes ani blue-green
+nie są tu potrzebne. Kolejność: kopia zapasowa → pull → build → (migracje,
+automatycznie przy starcie `api`) → restart → sprawdzenie stanu — zawsze
+z kopią zapasową na początku.
 
-Volumes (`cineorya_postgres_prod_data`, `cineorya_api_uploads`, `caddy_data`,
-`caddy_config`) не затрагиваются `up -d`/`build` — переживают любой обычный
-деплой.
+Wolumeny (`cineorya_postgres_prod_data`, `cineorya_api_uploads`, `caddy_data`,
+`caddy_config`) nie są naruszane przez `up -d`/`build` — przetrwają każde zwykłe
+wdrożenie.
 
 ---
 
-## 12. Backup / restore базы данных
+## 12. Kopia zapasowa i przywracanie bazy
 
 ```bash
 ./scripts/backup-db.sh
-# -> backups/cineorya_YYYYMMDD_HHMMSS.sql (gitignored)
+# -> backups/cineorya_YYYYMMDD_HHMMSS.sql (w .gitignore)
 ```
 
-Restore (деструктивно — перезаписывает совпадающие строки, требует
-подтверждения):
+Przywracanie (operacja niszcząca — nadpisuje pasujące wiersze, wymaga
+potwierdzenia):
 
 ```bash
 ./scripts/restore-db.sh backups/cineorya_20261025_120000.sql
 ```
 
-Выполняйте `backup-db.sh` перед любым деплоем, который включает новую
-Prisma-миграцию.
+Wykonuj `backup-db.sh` przed każdym wdrożeniem zawierającym nową migrację Prisma.
 
 ---
 
-## 13. Будущий CI/CD (сейчас — не настроено)
+## 13. Przyszłe CI/CD (obecnie nieskonfigurowane)
 
-GitHub Actions deployment сейчас не добавлен — для push-to-deploy потребуются
-ваши SSH-credentials/secrets в GitHub Secrets, что должно быть явным
-осознанным решением с вашей стороны, а не автоматическим добавлением.
+Automatyczne wdrażanie przez GitHub Actions nie zostało dodane — wymagałoby
+umieszczenia danych dostępowych SSH w GitHub Secrets, co powinno być świadomą
+decyzją, a nie domyślną konfiguracją.
 
-Когда будете готовы, минимальный workflow выглядит так (псевдо-YAML, не
-добавлен в репозиторий):
+Minimalny workflow wyglądałby tak (szkic, niedodany do repozytorium):
 
 ```yaml
 on:
@@ -347,47 +339,43 @@ jobs:
             docker compose -f docker-compose.prod.yml --env-file .env.prod up --build -d
 ```
 
-До тех пор — manual deploy по разделу 11 полностью достаточен.
+Do tego czasu ręczne wdrożenie według sekcji 11 jest w pełni wystarczające.
 
 ---
 
-## 14. Post-deployment checklist
+## 14. Lista kontrolna po wdrożeniu
 
-После первого реального деплоя пройти по пунктам:
+Po pierwszym prawdziwym wdrożeniu sprawdź:
 
-- [ ] `https://<WEB_DOMAIN>` и `https://<API_DOMAIN>/health` отдают
-      доверенный браузером (не self-signed) сертификат.
-- [ ] `http://<WEB_DOMAIN>` редиректит на `https://`.
-- [ ] Guest: Home, Movies, TV, Search, People.
-- [ ] Auth: Register → Login → refresh cookie установлен → reload → сессия
-      восстановлена → Logout → refresh больше не работает.
-- [ ] User: Rating, Review, Favorite, Watchlist, Profile, Settings.
-- [ ] Social: Friends, Activity, Notifications, Reports.
-- [ ] Recommendations.
-- [ ] Admin: dashboard, users, reviews, titles, reports (через
-      только что созданный admin-аккаунт из раздела 10).
-- [ ] `GET /docs` и `GET /docs-json` → 404.
-- [ ] Порты `5432`/`6379`/`3000`/`3001` недоступны снаружи
-      (`curl` с другой машины на `<IP>:5432` и т.д. должен не соединяться).
-- [ ] `docker compose ... logs` не содержит secrets/stack traces/повторяющихся
-      crash-loop записей.
-- [ ] `docker stats` — RAM каждого сервиса в разумных пределах относительно
-      лимита VPS (для CX33 с 8 GB этого достаточно с большим запасом).
-- [ ] Restart test: `docker compose ... restart` — БД, аватарки, сессии
-      переживают restart; Redis переподключается.
-
-Эти проверки выполняются **после** реального деплоя на настоящем сервере —
-ассистент не может их выполнить без доступа к серверу/домену.
+- [ ] `https://<WEB_DOMAIN>` i `https://<API_DOMAIN>/health` mają zaufany
+      (nie samopodpisany) certyfikat.
+- [ ] `http://<WEB_DOMAIN>` przekierowuje na `https://`.
+- [ ] Gość: strona główna, filmy, seriale, wyszukiwanie, strony osób.
+- [ ] Uwierzytelnianie: rejestracja → logowanie → ciasteczko refresh ustawione →
+      odświeżenie strony → sesja przywrócona → wylogowanie → refresh już nie działa.
+- [ ] Użytkownik: ocena, recenzja, ulubione, watchlista, profil, ustawienia.
+- [ ] Funkcje społeczne: znajomi, aktywność, powiadomienia, zgłoszenia.
+- [ ] Rekomendacje.
+- [ ] Admin: dashboard, użytkownicy, recenzje, tytuły, zgłoszenia (na koncie
+      z sekcji 10).
+- [ ] `GET /docs` i `GET /docs-json` → 404.
+- [ ] Porty `5432`/`6379`/`3000`/`3001` niedostępne z zewnątrz
+      (`curl` z innego komputera na `<IP>:5432` itd. nie łączy się).
+- [ ] `docker compose ... logs` nie zawiera sekretów, stack trace'ów ani
+      powtarzających się restartów.
+- [ ] `docker stats` — zużycie RAM przez usługi w rozsądnych granicach
+      (dla CX33 z 8 GB z dużym zapasem).
+- [ ] Test restartu: `docker compose ... restart` — baza, awatary i sesje
+      przetrwają restart; Redis łączy się ponownie.
 
 ---
 
-## 15. Известные ограничения текущей архитектуры
+## 15. Znane ograniczenia obecnej architektury
 
-- **Avatar uploads** хранятся в Docker volume (`cineorya_api_uploads`) на
-  одном сервере — это осознанно допустимо для single-server деплоя. При
-  будущем горизонтальном масштабировании (несколько `api`-инстансов/серверов)
-  понадобится объектное хранилище (S3-совместимое и т.п.) — S3 сейчас
-  намеренно не добавлен, поскольку текущий масштаб (один VPS) не требует его.
-- **Zero-downtime deploy** не реализован — короткий restart `api`/`web` во
-  время деплоя ожидаем и допустим для текущего масштаба проекта.
-- **CI/CD** не настроен — деплой выполняется вручную по разделу 11.
+- **Awatary** są przechowywane w wolumenie Docker (`cineorya_api_uploads`) na jednym
+  serwerze — świadomie akceptowalne przy wdrożeniu na jeden serwer. Przy skalowaniu
+  poziomym (wiele instancji `api`) potrzebny byłby magazyn obiektowy (zgodny z S3) —
+  celowo go nie dodano, bo obecna skala (jeden VPS) tego nie wymaga.
+- **Wdrożenie bez przestojów** nie jest zaimplementowane — krótki restart `api`/`web`
+  podczas wdrożenia jest oczekiwany i akceptowalny dla obecnej skali projektu.
+- **CI/CD** nie jest skonfigurowane — wdrożenie wykonuje się ręcznie według sekcji 11.
